@@ -160,6 +160,17 @@ export default function MyMembership() {
   const [toast, setToast] = useState({ msg: "", show: false });
 
   const isActive    = (r) => location.pathname === r;
+
+  const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+  const profileName = authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ""}`.trim() : authUser?.username || "Member";
+  const profileInitials = profileName
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   const showToast   = (msg) => {
     setToast({ msg, show: true });
     setTimeout(() => setToast({ msg: "", show: false }), 2600);
@@ -212,8 +223,8 @@ export default function MyMembership() {
               <span className="mym-notif__dot" />
             </button>
             <div className="mym-profile">
-              <div className="mym-profile__avatar">AT</div>
-              <span className="mym-profile__name">Alex Thompson</span>
+              <div className="mym-profile__avatar">{profileInitials}</div>
+              <span className="mym-profile__name">{profileName}</span>
             </div>
           </div>
         </header>

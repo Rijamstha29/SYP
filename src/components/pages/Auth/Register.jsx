@@ -6,6 +6,7 @@ import {
   FaEye, FaEyeSlash, FaMapMarkerAlt, FaVenusMars,
   FaCalendarAlt, FaCreditCard, FaCheck, FaBolt, FaShieldAlt,
 } from "react-icons/fa";
+import { authAPI } from "../../../services/api";
 import "./Register.css";
 
 // onClose        → closes the modal
@@ -92,28 +93,28 @@ export default function RegisterPage({ onClose, onSwitchToLogin, closeBtn }) {
     setAlert({ type: "", message: "" });
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: formData.fullName,
-          email: formData.email,
-          password: formData.password,
-          role: "member"
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Registration failed");
+      const sanitizedUsername = formData.fullName.trim().toLowerCase().replace(/[^a-z0-9@.\-_]/g, "_") + "_" + Date.now();
+      const nameParts = formData.fullName.trim().split(" ");
+      const firstName = nameParts[0] || "";
+      const lastName = nameParts.slice(1).join(" ") || "";
 
-      setAlert({ type: "success", message: "✓ Account created! Redirecting to verification..." });
+      await authAPI.register(formData.email, sanitizedUsername, formData.password, "member", firstName, lastName, formData.phone, formData.dob, formData.gender, formData.address);
+      
+      setAlert({ type: "success", message: "✓ Account created successfully! You can now login." });
 
       setTimeout(() => {
         if (onClose) onClose();
-        navigate("/verify-account", { state: { email: formData.email } });
+        navigate("/login");
       }, 1500);
 
     } catch (err) {
-      setAlert({ type: "error", message: err.message || "Registration failed. Please try again." });
+      console.error("Register API error:", err);
+      if (err.response) {
+        console.error("Response data:", err.response.data);
+        console.error("Response status:", err.response.status);
+      }
+      const errorMsg = err.response?.data?.email?.[0] || err.response?.data?.username?.[0] || err.response?.data?.message || err.message || "Registration failed. Please try again.";
+      setAlert({ type: "error", message: errorMsg });
     } finally {
       setLoading(false);
     }

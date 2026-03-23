@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { paymentAPI } from "../../../services/api";
 import "./Paymenthistory.css";
 
 // ─────────────────────────────────────────
@@ -15,27 +16,23 @@ const navItems = [
 ];
 
 // ─────────────────────────────────────────
-// MOCK DATA — 18 transactions across 3 pages
+// MOCK DATA — preserved as fallback if API is unavailable
 // ─────────────────────────────────────────
 const ALL_TRANSACTIONS = [
-  { id: "PAY-9281", amount: 120.00, date: "Oct 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-8752", amount: 120.00, date: "Sep 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-8120", amount:  45.00, date: "Aug 25, 2023", method: "apple",   last4: null,   status: "Paid"    },
-  { id: "PAY-7641", amount: 120.00, date: "Aug 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-7109", amount: 120.00, date: "Jul 12, 2023", method: "master",  last4: "5555", status: "Paid"    },
-  { id: "PAY-6582", amount:  15.00, date: "Jun 30, 2023", method: "wallet",  last4: null,   status: "Paid"    },
-  { id: "PAY-6201", amount: 120.00, date: "Jun 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-5844", amount: 120.00, date: "May 12, 2023", method: "master",  last4: "5555", status: "Paid"    },
-  { id: "PAY-5490", amount:  30.00, date: "Apr 30, 2023", method: "apple",   last4: null,   status: "Paid"    },
-  { id: "PAY-5112", amount: 120.00, date: "Apr 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-4803", amount: 120.00, date: "Mar 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-4401", amount:  60.00, date: "Feb 28, 2023", method: "wallet",  last4: null,   status: "Paid"    },
-  { id: "PAY-4100", amount: 120.00, date: "Feb 12, 2023", method: "master",  last4: "5555", status: "Paid"    },
-  { id: "PAY-3750", amount: 120.00, date: "Jan 31, 2023", method: "visa",    last4: "4242", status: "Refunded"},
-  { id: "PAY-3401", amount: 120.00, date: "Jan 12, 2023", method: "visa",    last4: "4242", status: "Paid"    },
-  { id: "PAY-3050", amount:  45.00, date: "Dec 25, 2022", method: "apple",   last4: null,   status: "Paid"    },
-  { id: "PAY-2700", amount: 120.00, date: "Dec 12, 2022", method: "master",  last4: "5555", status: "Paid"    },
-  { id: "PAY-2310", amount: 120.00, date: "Nov 12, 2022", method: "visa",    last4: "4242", status: "Pending" },
+  { id: "PAY-7109", amount: 120.0, date: "Jul 12, 2023", method: "master", last4: "5555", status: "Paid" },
+  { id: "PAY-6582", amount: 15.0, date: "Jun 30, 2023", method: "wallet", last4: null, status: "Paid" },
+  { id: "PAY-6201", amount: 120.0, date: "Jun 12, 2023", method: "visa", last4: "4242", status: "Paid" },
+  { id: "PAY-5844", amount: 120.0, date: "May 12, 2023", method: "master", last4: "5555", status: "Paid" },
+  { id: "PAY-5490", amount: 30.0, date: "Apr 30, 2023", method: "apple", last4: null, status: "Paid" },
+  { id: "PAY-5112", amount: 120.0, date: "Apr 12, 2023", method: "visa", last4: "4242", status: "Paid" },
+  { id: "PAY-4803", amount: 120.0, date: "Mar 12, 2023", method: "visa", last4: "4242", status: "Paid" },
+  { id: "PAY-4401", amount: 60.0, date: "Feb 28, 2023", method: "wallet", last4: null, status: "Paid" },
+  { id: "PAY-4100", amount: 120.0, date: "Feb 12, 2023", method: "master", last4: "5555", status: "Paid" },
+  { id: "PAY-3750", amount: 120.0, date: "Jan 31, 2023", method: "visa", last4: "4242", status: "Refunded" },
+  { id: "PAY-3401", amount: 120.0, date: "Jan 12, 2023", method: "visa", last4: "4242", status: "Paid" },
+  { id: "PAY-3050", amount: 45.0, date: "Dec 25, 2022", method: "apple", last4: null, status: "Paid" },
+  { id: "PAY-2700", amount: 120.0, date: "Dec 12, 2022", method: "master", last4: "5555", status: "Paid" },
+  { id: "PAY-2310", amount: 120.0, date: "Nov 12, 2022", method: "visa", last4: "4242", status: "Pending" },
 ];
 
 const ROWS_PER_PAGE = 6;
@@ -193,18 +190,55 @@ function MethodCell({ method, last4 }) {
 export default function PaymentHistory() {
   const navigate  = useNavigate();
   const location  = useLocation();
+  const [transactions, setTransactions] = useState([]);
   const [search, setSearch]   = useState("");
   const [filter, setFilter]   = useState("All");
   const [page, setPage]       = useState(1);
   const [showFilter, setShowFilter] = useState(false);
   const [downloading, setDownloading] = useState(null);
   const [showSupportToast, setShowSupportToast] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const loadPayments = async () => {
+      setLoading(true);
+      try {
+        const res = await paymentAPI.getAll();
+        setTransactions(res.data.map((p) => ({
+          id: p.id || `PAY-${p.payment_id}`,
+          amount: Number(p.amount || 0),
+          date: new Date(p.payment_date || p.date || p.created_at).toLocaleDateString(),
+          method: (p.payment_method || p.method || "wallet").toLowerCase(),
+          last4: p.last_four_digits || p.transaction_id?.slice(-4) || null,
+          status: p.status || "Paid",
+        })));
+      } catch (err) {
+        setError("Unable to load payments. Using fallback data.");
+        setTransactions(ALL_TRANSACTIONS);
+        console.error("Payment API Error:", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadPayments();
+  }, []);
+
+  const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+  const profileName = authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ""}`.trim() : authUser?.username || "Member";
+  const profileInitials = profileName
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   const isActive = (route) => location.pathname === route;
 
   // Filter + search
   const filtered = useMemo(() => {
-    return ALL_TRANSACTIONS.filter((t) => {
+    return transactions.filter((t) => {
       const matchSearch =
         t.id.toLowerCase().includes(search.toLowerCase()) ||
         t.date.toLowerCase().includes(search.toLowerCase()) ||
@@ -212,12 +246,12 @@ export default function PaymentHistory() {
       const matchFilter = filter === "All" || t.status === filter;
       return matchSearch && matchFilter;
     });
-  }, [search, filter]);
+  }, [search, filter, transactions]);
 
   const totalPages = Math.ceil(filtered.length / ROWS_PER_PAGE);
   const paginated  = filtered.slice((page - 1) * ROWS_PER_PAGE, page * ROWS_PER_PAGE);
 
-  const totalPaid = ALL_TRANSACTIONS
+  const totalPaid = transactions
     .filter((t) => t.status === "Paid")
     .reduce((s, t) => s + t.amount, 0);
 
@@ -302,8 +336,8 @@ export default function PaymentHistory() {
               <span className="md-notif__dot" />
             </button>
             <div className="md-profile">
-              <div className="md-profile__avatar">AT</div>
-              <span className="md-profile__name">Alex Thompson</span>
+              <div className="md-profile__avatar">{profileInitials}</div>
+              <span className="md-profile__name">{profileName}</span>
               <div className="md-profile__globe">🌐</div>
             </div>
           </div>
@@ -317,6 +351,19 @@ export default function PaymentHistory() {
             <h1 className="ph-page-title">Financial Overview</h1>
             <p className="ph-page-sub">Manage your subscription payments and download invoices.</p>
           </div>
+
+          {error && (
+            <div style={{
+              padding: '12px 16px',
+              marginBottom: '16px',
+              backgroundColor: '#fff5f5',
+              color: '#c53030',
+              borderRadius: '6px',
+              fontSize: '14px'
+            }}>
+              ⚠️ {error} (Showing fallback data)
+            </div>
+          )}
 
           {/* SUMMARY CARDS */}
           <div className="ph-summary">

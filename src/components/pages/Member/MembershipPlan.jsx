@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { membershipPlanAPI } from "../../../services/api";
 import "./MembershipPlan.css";
 
 const navItems = [
@@ -113,6 +114,19 @@ export default function MembershipPlan({ onClose, onSave }) {
   const [newFeat,     setNewFeat]     = useState("");
   const [errors,      setErrors]      = useState({});
   const [toast,       setToast]       = useState({ msg: "", show: false });
+  const [plans,       setPlans]       = useState([]);
+
+  useEffect(() => {
+    const loadPlans = async () => {
+      try {
+        const res = await membershipPlanAPI.getAll();
+        setPlans(res.data);
+      } catch (err) {
+        console.error("Failed to load membership plans", err);
+      }
+    };
+    loadPlans();
+  }, []);
 
   const isActive = (route) => location.pathname === route;
 
@@ -142,11 +156,18 @@ export default function MembershipPlan({ onClose, onSave }) {
     showToast("Changes discarded.");
   };
 
-  const save = () => {
+  const save = async () => {
     if (!validate()) return;
-    const data = { planName, price: +price, billing, category, description, features };
-    showToast("✓ Membership plan saved!");
-    if (onSave) setTimeout(() => onSave(data), 900);
+    const data = { name: planName, price: +price, duration_days: billing === "Monthly" ? 30 : billing === "Annual" ? 365 : 180, description, features };
+
+    try {
+      await membershipPlanAPI.create(data);
+      showToast("✓ Membership plan saved!");
+      if (onSave) onSave(data);
+    } catch (err) {
+      console.error("Save membership plan failed", err);
+      showToast("⚠ Member plan save failed. Please try again.");
+    }
   };
 
   const previewName  = planName.trim() || "Plan Name";

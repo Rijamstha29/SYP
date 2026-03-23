@@ -9,7 +9,7 @@ import {
   FaLock,
   FaUserShield,
 } from "react-icons/fa";
-import "./Login.css";
+import { authAPI } from "../../../services/api";
 
 // onClose         → closes the modal
 // onSwitchToRegister → opens register modal instead (when used as modal)
@@ -66,27 +66,15 @@ export default function GymLogin({ onClose, onSwitchToRegister, closeBtn }) {
     setAlert({ type: "", message: "" });
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: formData.email, password: formData.password }),
-      });
-      const data = await res.json();
+      const res = await authAPI.login(formData.email, formData.password);
+      const data = res.data;
       
-      if (!res.ok) {
-        if (res.status === 403) {
-           setAlert({ type: "error", message: data.message });
-           setTimeout(() => {
-             if (onClose) onClose();
-             navigate("/verify-account", { state: { email: formData.email } });
-           }, 2000);
-           setLoading(false);
-           return;
-        }
-        throw new Error(data.message || "Login failed");
+      if (res.status !== 200) {
+        throw new Error(data.detail || data.message || "Login failed");
       }
 
-      localStorage.setItem("token", data.token);
+      localStorage.setItem("token", data.access);
+      localStorage.setItem("refreshToken", data.refresh);
       localStorage.setItem("user", JSON.stringify(data.user));
 
       setAlert({ type: "success", message: `✓ Welcome back! Redirecting to your dashboard...` });
@@ -98,7 +86,9 @@ export default function GymLogin({ onClose, onSwitchToRegister, closeBtn }) {
       }, 1000);
 
     } catch (err) {
-      setAlert({ type: "error", message: err.message || "Invalid credentials. Please try again." });
+      console.error("Login API error:", err);
+      const errorMsg = err.response?.data?.detail || err.response?.data?.message || err.message || "Invalid credentials. Please try again.";
+      setAlert({ type: "error", message: errorMsg });
     } finally {
       setLoading(false);
     }

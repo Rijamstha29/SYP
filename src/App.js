@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import LandingPage       from "./components/pages/Home/LandingPage";
 import Login             from "./components/pages/Auth/Login";
 import Register          from "./components/pages/Auth/Register";
-import VerifyAccount     from "./components/pages/Auth/VerifyAccount";
 import ForgotPassword    from "./components/pages/Auth/ForgotPassword";
 import ResetPassword     from "./components/pages/Auth/ResetPassword";
 import AdminDashboard    from "./components/pages/Admin/AdminDashboard";
@@ -58,7 +57,6 @@ export default function App() {
       <Route path="/"         element={withPageTransition(<LandingPage />)} />
       <Route path="/login"    element={withPageTransition(<Login />)} />
       <Route path="/register" element={withPageTransition(<Register />)} />
-      <Route path="/verify-account" element={withPageTransition(<VerifyAccount />)} />
       <Route path="/forgot-password" element={withPageTransition(<ForgotPassword />)} />
       <Route path="/reset-password" element={withPageTransition(<ResetPassword />)} />
 

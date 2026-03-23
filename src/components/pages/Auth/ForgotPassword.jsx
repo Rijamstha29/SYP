@@ -20,13 +20,13 @@ export default function ForgotPassword() {
     setAlert({ type: "", message: "" });
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/forgot-password", {
+      const res = await fetch("http://localhost:8000/api/auth/forgot_password/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Failed to request code.");
+      if (!res.ok) throw new Error(data.detail || data.error || data.message || "Failed to request code.");
 
       setAlert({ type: "success", message: "✓ Secret Code sent. Redirecting to reset page..." });
       setTimeout(() => {

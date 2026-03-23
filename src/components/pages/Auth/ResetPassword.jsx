@@ -28,13 +28,13 @@ export default function ResetPassword() {
     setAlert({ type: "", message: "" });
 
     try {
-      const res = await fetch("http://localhost:5000/api/auth/reset-password", {
+      const res = await fetch("http://localhost:8000/api/auth/reset_password/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, otp: formData.otp, newPassword: formData.newPassword }),
+        body: JSON.stringify({ email, otp: formData.otp, new_password: formData.newPassword }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Reset failed.");
+      if (!res.ok) throw new Error(data.detail || data.error || data.message || "Reset failed.");
 
       setAlert({ type: "success", message: "✓ Password reset successfully! Redirecting to login..." });
       

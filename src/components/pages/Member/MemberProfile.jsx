@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { memberAPI } from "../../../services/api";
 import "./MemberProfile.css";
 
 // ─────────────────────────────────────────
@@ -18,23 +19,23 @@ const navItems = [
 // INITIAL PROFILE DATA
 // ─────────────────────────────────────────
 const INITIAL_PROFILE = {
-  fullName:  "Alex Thompson",
-  memberId:  "FP-99284",
-  dob:       "August 14, 1992",
-  gender:    "Male",
-  email:     "alex.thompson@fitpanel.com",
-  phone:     "+1 (555) 123-4567",
-  address:   "742 Evergreen Terrace, Springfield, IL 62704",
+  fullName:  "Member",
+  memberId:  "",
+  dob:       "",
+  gender:    "",
+  email:     "",
+  phone:     "",
+  address:   "",
   status:    "Active",
-  tier:      "Elite Member",
-  plan:      "Elite Performance Plus",
-  progress:  85,
-  renewal:   42,
-  sessions:  24,
-  streak:    12,
-  points:    2450,
-  since:     "2023",
-  anniversary: "Jan Anniversary",
+  tier:      "Member",
+  plan:      "No plan",
+  progress:  0,
+  renewal:   "N/A",
+  sessions:  0,
+  streak:    0,
+  points:    0,
+  since:     new Date().getFullYear().toString(),
+  anniversary: "",
 };
 
 const RECENT_ACTIVITY = [
@@ -231,6 +232,56 @@ function EditProfileModal({ profile, onClose, onSave }) {
 // ─────────────────────────────────────────
 // MAIN PAGE
 // ─────────────────────────────────────────
+function getDisplayProfile(member, authUser) {
+  if (!member) {
+    const user = authUser || {};
+    return {
+      fullName: user.first_name ? `${user.first_name} ${user.last_name || ""}`.trim() : user.username || "Member",
+      memberId: "",
+      dob: "",
+      gender: "",
+      email: user.email || "",
+      phone: "",
+      address: "",
+      status: "Active",
+      tier: "Member",
+      plan: "No plan",
+      progress: 0,
+      renewal: "N/A",
+      sessions: 0,
+      streak: 0,
+      points: 0,
+      since: new Date().getFullYear().toString(),
+      anniversary: "",
+    };
+  }
+
+  const user = member.user || {};
+  const since = member.join_date ? new Date(member.join_date).getFullYear().toString() : new Date().getFullYear().toString();
+  const now = new Date();
+  const renewalDays = member.renewal_date ? Math.max(0, Math.round((new Date(member.renewal_date) - now) / (1000 * 60 * 60 * 24))) : 0;
+
+  return {
+    fullName: `${user.first_name || user.username || ""} ${user.last_name || ""}`.trim() || "Member",
+    memberId: member.member_id || "",
+    dob: member.dob ? new Date(member.dob).toLocaleDateString() : "",
+    gender: member.gender || "",
+    email: user.email || "",
+    phone: member.phone || "",
+    address: member.address || "",
+    status: member.status ? member.status.charAt(0).toUpperCase() + member.status.slice(1) : "Active",
+    tier: member.membership_plan?.name || "Member",
+    plan: member.membership_plan?.name || "No plan",
+    progress: Math.min(100, member.session_count ? member.session_count * 4 : 0),
+    renewal: member.renewal_date ? `${renewalDays} days` : "N/A",
+    sessions: member.session_count || 0,
+    streak: member.session_count ? Math.min(30, member.session_count) : 0,
+    points: member.session_count ? member.session_count * 5 : 0,
+    since,
+    anniversary: member.join_date ? new Date(member.join_date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
+  };
+}
+
 export default function MemberProfile() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -242,7 +293,32 @@ export default function MemberProfile() {
   const [toast, setToast]     = useState(null);
   const [avatarUrl, setAvatarUrl] = useState(null);
 
+  useEffect(() => {
+    const loadProfile = async () => {
+      const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+      if (!authUser) {
+        navigate("/login");
+        return;
+      }
+
+      try {
+        const resp = await memberAPI.getMe();
+        const member = resp.data;
+        setProfile(getDisplayProfile(member, authUser));
+      } catch (error) {
+        console.error("Failed to load member profile:", error);
+        setProfile(getDisplayProfile(null, authUser));
+      }
+    };
+
+    loadProfile();
+  }, [navigate]);
+
   const isActive = (r) => location.pathname === r;
+
+  const initials = profile.fullName
+    ? profile.fullName.split(" ").map((p) => p[0]).join("").slice(0, 2).toUpperCase()
+    : "ME";
 
   const showToast = (msg) => {
     setToast(msg);
@@ -311,8 +387,8 @@ export default function MemberProfile() {
               <span className="mp-notif__dot" />
             </button>
             <div className="mp-profile-top">
-              <div className="mp-profile-top__avatar">AT</div>
-              <span className="mp-profile-top__name">Alex Thompson</span>
+              <div className="mp-profile-top__avatar">{avatarUrl ? <img src={avatarUrl} alt="avatar" /> : initials}</div>
+              <span className="mp-profile-top__name">{profile.fullName || "Member"}</span>
               <div className="mp-profile-top__globe">🌐</div>
             </div>
           </div>

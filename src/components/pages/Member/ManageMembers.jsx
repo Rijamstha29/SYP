@@ -1,5 +1,6 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { memberAPI } from "../../../services/api";
 import "./ManageMembers.css";
 
 // ─── INITIAL DATA ───────────────────────────────────
@@ -182,11 +183,36 @@ export default function ManageMembers() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [members, setMembers]           = useState(initialMembers);
+  const [members, setMembers]           = useState([]);
   const [search, setSearch]             = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [planFilter, setPlanFilter]     = useState("All");
   const [showModal, setShowModal]       = useState(false);
+  const [loadingMembers, setLoadingMembers] = useState(false);
+
+  useEffect(() => {
+    const loadMembers = async () => {
+      setLoadingMembers(true);
+      try {
+        const res = await memberAPI.getAll();
+        setMembers(res.data.map((m) => ({
+          id: m.id,
+          name: `${m.user.first_name || ""} ${m.user.last_name || ""}`.trim() || m.user.username || m.user.email,
+          email: m.user.email,
+          phone: m.phone || "",
+          plan: m.membership_plan?.name || "",
+          expiry: m.renewal_date || "",
+          status: m.status || "Active",
+          memberObj: m,
+        })));
+      } catch (err) {
+        console.error("Failed to load members", err);
+      } finally {
+        setLoadingMembers(false);
+      }
+    };
+    loadMembers();
+  }, []);
   const [viewMember, setViewMember]     = useState(null);
   const [editIndex, setEditIndex]       = useState(null);
   const [toast, setToast]               = useState({ msg: "", show: false });
@@ -223,25 +249,64 @@ export default function ManageMembers() {
     setEditIndex(index);
     setShowModal(true);
   };
-  const saveMember = () => {
+  const saveMember = async () => {
     if (!form.name.trim() || !form.email.trim()) return;
+
+    const payload = {
+      member_id: form.id || `GF-${Math.floor(Math.random() * 9000 + 1000)}`,
+      phone: form.phone,
+      membership_plan: null,
+      status: form.status.toLowerCase(),
+      renewal_date: form.expiry,
+      // `user` creation should already be done via auth register / user profile flow.
+      user: null,
+    };
+
     if (editIndex !== null) {
-      const realIdx = members.indexOf(filtered[editIndex]);
-      setMembers((prev) => prev.map((m, i) => (i === realIdx ? { ...m, ...form } : m)));
-      showToast("✓ Member updated!");
+      try {
+        const member = filtered[editIndex];
+        await memberAPI.update(member.id, payload);
+        setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, ...form } : m)));
+        showToast("✓ Member updated!");
+      } catch (err) {
+        console.error("Update member failed", err);
+        showToast("⚠ Member update failed.");
+      }
     } else {
-      const newId = "GF-" + Math.floor(Math.random() * 9000 + 1000);
-      setMembers((prev) => [{ ...form, id: newId }, ...prev]);
-      showToast("✓ Member added!");
+      try {
+        const newMember = await memberAPI.create(payload);
+        setMembers((prev) => [{
+          id: newMember.data.id,
+          name: form.name,
+          email: form.email,
+          phone: form.phone,
+          plan: form.plan,
+          expiry: form.expiry,
+          status: form.status,
+          memberObj: newMember.data,
+        }, ...prev]);
+        showToast("✓ Member added!");
+      } catch (err) {
+        console.error("Create member failed", err);
+        showToast("⚠ Member creation failed.");
+      }
     }
+
     setShowModal(false);
     setEditIndex(null);
   };
-  const deleteMember = (index) => {
+  const deleteMember = async (index) => {
     if (!window.confirm(`Delete ${filtered[index].name}?`)) return;
-    const realIdx = members.indexOf(filtered[index]);
-    setMembers((prev) => prev.filter((_, i) => i !== realIdx));
-    showToast("Member removed.");
+    const member = filtered[index];
+
+    try {
+      await memberAPI.delete(member.id);
+      setMembers((prev) => prev.filter((m) => m.id !== member.id));
+      showToast("✓ Member removed.");
+    } catch (err) {
+      console.error("Delete member failed", err);
+      showToast("⚠ Member removal failed.");
+    }
   };
 
   const uniquePlans = [...new Set(members.map((m) => m.plan))];

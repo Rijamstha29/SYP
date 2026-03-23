@@ -5,6 +5,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer,
 } from "recharts";
+import { attendanceAPI } from "../../../services/api";
 
 // ── Member nav items (correct member routes) ──────────────────────────────
 const navItems = [
@@ -12,7 +13,7 @@ const navItems = [
   { label: "My Membership",    route: "/member/membership",  icon: "card"     },
   { label: "Payment History",  route: "/member/payments",    icon: "dollar"   },
   { label: "Attendance",       route: "/member/attendance",  icon: "list"     },
-  { label: "Book Trainer",     route: "/member/trainer",     icon: "user"     },
+  { label: "Book Trainer",     route: "/member/trainer",     icon: "dumbbell" },
   { label: "My Profile",       route: "/member/profile",     icon: "profile"  },
 ];
 
@@ -110,24 +111,11 @@ const IconFilter = () => (
 
 const navIcons = {
   grid: <IconGrid />, card: <IconCard />, dollar: <IconDollar />,
-  list: <IconList />, user: <IconUser />, profile: <IconProfile />,
+  list: <IconList />, dumbbell: <IconDumbbell />, profile: <IconProfile />,
 };
 
 // ── Sample data ──────────────────────────────────────────────────────────
-const attendanceData = [
-  { id: 1,  date: "2026-02-01", checkIn: "07:45 AM", checkOut: "09:30 AM", duration: "1h 45m", type: "workout",  verified: true  },
-  { id: 2,  date: "2026-02-03", checkIn: "08:00 AM", checkOut: "10:00 AM", duration: "2h 00m", type: "cardio",   verified: true  },
-  { id: 3,  date: "2026-02-05", checkIn: "06:50 AM", checkOut: "08:40 AM", duration: "1h 50m", type: "hiit",     verified: true  },
-  { id: 4,  date: "2026-02-07", checkIn: "09:15 AM", checkOut: "11:00 AM", duration: "1h 45m", type: "yoga",     verified: true  },
-  { id: 5,  date: "2026-02-09", checkIn: "07:30 AM", checkOut: "09:15 AM", duration: "1h 45m", type: "strength", verified: true  },
-  { id: 6,  date: "2026-02-11", checkIn: "08:20 AM", checkOut: "10:05 AM", duration: "1h 45m", type: "workout",  verified: false },
-  { id: 7,  date: "2026-02-13", checkIn: "06:55 AM", checkOut: "08:55 AM", duration: "2h 00m", type: "cardio",   verified: true  },
-  { id: 8,  date: "2026-02-15", checkIn: "09:00 AM", checkOut: "10:45 AM", duration: "1h 45m", type: "pilates",  verified: true  },
-  { id: 9,  date: "2026-02-17", checkIn: "07:15 AM", checkOut: "09:30 AM", duration: "2h 15m", type: "strength", verified: true  },
-  { id: 10, date: "2026-02-19", checkIn: "08:00 AM", checkOut: "10:00 AM", duration: "2h 00m", type: "workout",  verified: true  },
-  { id: 11, date: "2026-02-21", checkIn: "07:45 AM", checkOut: "09:30 AM", duration: "1h 45m", type: "hiit",     verified: true  },
-  { id: 12, date: "2026-02-23", checkIn: "06:30 AM", checkOut: "08:30 AM", duration: "2h 00m", type: "cardio",   verified: false },
-];
+const attendanceData = [];
 
 const chartData = [
   { week: "W1", sessions: 2 }, { week: "W2", sessions: 3 },
@@ -160,6 +148,9 @@ export default function Attendancehistory() {
   const [page,          setPage]          = useState(1);
   const [typeOpen,      setTypeOpen]      = useState(false);
   const [periodOpen,    setPeriodOpen]    = useState(false);
+  const [records,       setRecords]       = useState([]);
+  const [loading,       setLoading]       = useState(true);
+  const [error,         setError]         = useState("");
 
   const typeRef   = useRef(null);
   const periodRef = useRef(null);
@@ -174,20 +165,89 @@ export default function Attendancehistory() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
+  // load attendance from backend
+  useEffect(() => {
+    const loadAttendance = async () => {
+      setLoading(true);
+      try {
+        const res = await attendanceAPI.getAll();
+        setRecords(res.data.map((item) => ({
+          id: item.id,
+          date: item.check_in_time ? item.check_in_time.split("T")[0] : "",
+          checkIn: item.check_in_time ? new Date(item.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "",
+          checkOut: item.check_out_time ? new Date(item.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "",
+          duration: item.check_in_time && item.check_out_time
+            ? `${Math.round((new Date(item.check_out_time) - new Date(item.check_in_time)) / 60000)} mins`
+            : "--",
+          type: item.shift ? item.shift.name : "General",
+          verified: true,
+        })));
+      } catch (err) {
+        setError("Unable to load attendance.");
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadAttendance();
+  }, []);
+
+  const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+  const profileName = authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ""}`.trim() : authUser?.username || "Member";
+  const profileInitials = profileName
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+
   const isActive = (route) => location.pathname === route;
 
   const filtered = useMemo(() => {
-    return attendanceData.filter((r) =>
+    return records.filter((r) =>
       typeFilter === "All" || r.type === typeFilter
     );
-  }, [typeFilter]);
+  }, [typeFilter, records]);
 
   const totalPages = Math.ceil(filtered.length / PER_PAGE);
   const paged = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-  const totalSessions = attendanceData.length;
+  if (loading) {
+    return <div className="ah-root"><p style={{ padding: '2rem' }}>Loading attendance...</p></div>;
+  }
+  if (error) {
+    return <div className="ah-root"><p style={{ padding: '2rem', color: 'red' }}>{error}</p></div>;
+  }
+
+  const totalSessions = records.length;
   const streak        = 6;
-  const avgDuration   = "1h 52m";
+  const avgDuration   = records.length > 0 ?
+    `${Math.round(records.reduce((s, r) => s + Number(r.duration.split(' ')[0] || 0), 0) / records.length)} mins` : "0 mins";
+
+  // Generate real chart data from attendance records
+  const generateChartData = () => {
+    if (records.length === 0) return chartData; // fallback to mock data
+
+    const weeks = {};
+    records.forEach((r) => {
+      const date = new Date(r.date);
+      const weekNum = Math.ceil((date.getDate()) / 7);
+      const weekKey = `W${weekNum}`;
+      weeks[weekKey] = (weeks[weekKey] || 0) + 1;
+    });
+
+    return [
+      { week: "W1", sessions: weeks["W1"] || 0 },
+      { week: "W2", sessions: weeks["W2"] || 0 },
+      { week: "W3", sessions: weeks["W3"] || 0 },
+      { week: "W4", sessions: weeks["W4"] || 0 },
+      { week: "W5", sessions: weeks["W5"] || 0 },
+    ];
+  };
+
+  const realChartData = generateChartData();
 
   return (
     <div className="ah-root">
@@ -239,9 +299,9 @@ export default function Attendancehistory() {
               <span className="ah-notif__dot" />
             </div>
             <div className="ah-profile">
-              <div className="ah-profile__avatar">JD</div>
+              <div className="ah-profile__avatar">{profileInitials}</div>
               <div>
-                <div className="ah-profile__name">John Doe</div>
+                <div className="ah-profile__name">{profileName}</div>
               </div>
             </div>
           </div>
@@ -319,7 +379,7 @@ export default function Attendancehistory() {
               </div>
 
               <ResponsiveContainer width="100%" height={180}>
-                <AreaChart data={chartData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
+                <AreaChart data={realChartData} margin={{ top: 8, right: 8, left: -24, bottom: 0 }}>
                   <defs>
                     <linearGradient id="brandGrad" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%"  stopColor="#e86414" stopOpacity={0.35}/>

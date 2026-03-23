@@ -1,8 +1,9 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from "recharts";
+import { memberAPI, attendanceAPI, paymentAPI, trainerSessionAPI } from "../../../services/api";
 import "./MemberDashboard.css";
 
 // ─────────────────────────────────────────
@@ -20,21 +21,8 @@ const navItems = [
 // ─────────────────────────────────────────
 // DATA
 // ─────────────────────────────────────────
-const attendanceData = [
-  { day: "Mon", sessions: 2 },
-  { day: "Tue", sessions: 3 },
-  { day: "Wed", sessions: 0 },
-  { day: "Thu", sessions: 3 },
-  { day: "Fri", sessions: 2 },
-  { day: "Sat", sessions: 3 },
-  { day: "Sun", sessions: 0 },
-];
+// Dashboard data is loaded dynamically from backend APIs.
 
-const invoices = [
-  { id: "INV-001", date: "Oct 01, 2023", amount: "$85.00", status: "Paid"     },
-  { id: "INV-002", date: "Nov 01, 2023", amount: "$85.00", status: "Paid"     },
-  { id: "INV-003", date: "Dec 01, 2023", amount: "$85.00", status: "Upcoming" },
-];
 
 // ─────────────────────────────────────────
 // ICONS
@@ -167,9 +155,147 @@ const AttendanceTooltip = ({ active, payload, label }) => {
 export default function MemberDashboard() {
   const navigate = useNavigate();
   const location = useLocation();
-  const [goalProgress] = useState(75);
+  const [goalProgress, setGoalProgress] = useState(0);
+  const [member, setMember] = useState(null);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [paymentRecords, setPaymentRecords] = useState([]);
+  const [attendanceData, setAttendanceData] = useState([]);
+  const [invoices, setInvoices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showRescheduleModal, setShowRescheduleModal] = useState(false);
+  const [rescheduleForm, setRescheduleForm] = useState({ date: "", startTime: "", endTime: "" });
+  const [rescheduling, setRescheduling] = useState(false);
+
+  const profileName = member?.user?.first_name ? `${member.user.first_name} ${member.user.last_name || ""}`.trim() : member?.user?.username || "Member";
+  const profileInitials = profileName
+    .split(" ")
+    .map((w) => w[0])
+    .filter(Boolean)
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
 
   const isActive = (route) => location.pathname === route;
+
+  useEffect(() => {
+    const loadMemberDashboard = async () => {
+      setLoading(true);
+      setError("");
+
+      const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+      if (!authUser) {
+        navigate("/login");
+        return;
+      }
+
+      try {
+        // Find member profile for current user
+        const memberResp = await memberAPI.getMe();
+        const memberData = memberResp.data;
+        if (!memberData) {
+          throw new Error("Member profile not found.");
+        }
+        setMember(memberData);
+
+        // Load attendance
+        const attendResp = await attendanceAPI.getByMember(memberData.id);
+        const attendList = attendResp.data?.results || [];
+        setAttendanceRecords(attendList);
+
+        // Load payments
+        const payResp = await paymentAPI.getByMember(memberData.id);
+        const payList = payResp.data?.results || [];
+        setPaymentRecords(payList);
+
+        // Chart data by weekday
+        const weekly = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => ({ day: d, sessions: 0 }));
+        attendList.forEach((item) => {
+          const checkIn = item.check_in_time ? new Date(item.check_in_time) : null;
+          if (checkIn) {
+            const dayName = weekly[checkIn.getDay()].day;
+            const entry = weekly.find((w) => w.day === dayName);
+            if (entry) entry.sessions += 1;
+          }
+        });
+        setAttendanceData(weekly);
+
+        // Payment history cards
+        setInvoices(payList.slice(0, 5).map((p) => ({
+          id: p.id,
+          date: new Date(p.payment_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }),
+          amount: `$${Number(p.amount).toFixed(2)}`,
+          status: "Paid",
+        })));
+
+        if (memberData.membership_plan && memberData.membership_plan.duration_days) {
+          const totalSessions = attendList.length;
+          const progress = Math.min(100, Math.round((totalSessions / memberData.membership_plan.duration_days) * 100));
+          setGoalProgress(progress);
+        } else {
+          setGoalProgress(60);
+        }
+      } catch (err) {
+        setError(err.message || "Unable to load dashboard data.");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    loadMemberDashboard();
+  }, [navigate]);
+
+  const statusText = member?.status?.toUpperCase() || "UNKNOWN";
+  const planName = member?.membership_plan?.name || "No plan";
+  const expiryDate = member?.renewal_date ? new Date(member.renewal_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "N/A";
+
+  const handleRescheduleClick = () => {
+    setShowRescheduleModal(true);
+  };
+
+  const handleRescheduleClose = () => {
+    setShowRescheduleModal(false);
+    setRescheduleForm({ date: "", startTime: "", endTime: "" });
+  };
+
+  const handleRescheduleChange = (e) => {
+    const { name, value } = e.target;
+    setRescheduleForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleRescheduleSubmit = async () => {
+    if (!rescheduleForm.date || !rescheduleForm.startTime || !rescheduleForm.endTime) {
+      alert("Please fill in all fields.");
+      return;
+    }
+
+    setRescheduling(true);
+    try {
+      // For now, we'll use a mock session ID. In production, this would come from the loaded session data
+      const mockSessionId = 1;
+      await trainerSessionAPI.update(mockSessionId, {
+        session_date: rescheduleForm.date,
+        session_start_time: rescheduleForm.startTime,
+        session_end_time: rescheduleForm.endTime,
+      });
+      alert("✓ Session rescheduled successfully!");
+      handleRescheduleClose();
+    } catch (err) {
+      console.error("Reschedule error:", err);
+      alert("Failed to reschedule session. Please try again.");
+    } finally {
+      setRescheduling(false);
+    }
+  };
+  const daysRemaining = member?.renewal_date ? Math.max(0, Math.ceil((new Date(member.renewal_date) - new Date()) / (1000 * 60 * 60 * 24))) : "--";
+  const totalAttendance = attendanceRecords.length;
+
+  if (loading) {
+    return <div className="md-root" style={{ padding: "2rem" }}><p>Loading dashboard data...</p></div>;
+  }
+  if (error) {
+    return <div className="md-root" style={{ padding: "2rem", color: "red" }}><p>{error}</p></div>;
+  }
 
   return (
     <div className="md-root">
@@ -233,8 +359,8 @@ export default function MemberDashboard() {
               <span className="md-notif__dot" />
             </button>
             <div className="md-profile">
-              <div className="md-profile__avatar">AT</div>
-              <span className="md-profile__name">Alex Thompson</span>
+              <div className="md-profile__avatar">{profileInitials}</div>
+              <span className="md-profile__name">{profileName}</span>
               <div className="md-profile__globe">🌐</div>
             </div>
           </div>
@@ -246,7 +372,7 @@ export default function MemberDashboard() {
           {/* WELCOME */}
           <div className="md-welcome">
             <div>
-              <h1 className="md-welcome__title">Welcome back, Alex!</h1>
+              <h1 className="md-welcome__title">Welcome back, {member?.user?.first_name || member?.user?.username || "Member"}!</h1>
               <p className="md-welcome__sub">Here's what's happening with your membership today.</p>
             </div>
           </div>
@@ -261,8 +387,8 @@ export default function MemberDashboard() {
                   <IconCheck />
                 </div>
               </div>
-              <div className="md-stat-card__value md-stat-card__value--brand">ACTIVE</div>
-              <div className="md-stat-card__sub">Premium Gold Plan</div>
+              <div className="md-stat-card__value md-stat-card__value--brand">{statusText}</div>
+              <div className="md-stat-card__sub">{planName}</div>
             </div>
 
             <div className="md-stat-card">
@@ -272,8 +398,8 @@ export default function MemberDashboard() {
                   <IconCalendar />
                 </div>
               </div>
-              <div className="md-stat-card__value">Aug 12, 2024</div>
-              <div className="md-stat-card__sub">Standard auto-renewal</div>
+              <div className="md-stat-card__value">{expiryDate}</div>
+              <div className="md-stat-card__sub">{member?.membership_plan ? `${member.membership_plan.duration_days} day plan` : "No plan"}</div>
             </div>
 
             <div className="md-stat-card">
@@ -283,11 +409,10 @@ export default function MemberDashboard() {
                   <IconClock />
                 </div>
               </div>
-              <div className="md-stat-card__value">
-                142 Days
-                <span className="md-stat-card__pill">142d</span>
+              <div className="md-stat-card__value">{daysRemaining} Days
+                <span className="md-stat-card__pill">{typeof daysRemaining === "number" ? `${daysRemaining}d` : "--"}</span>
               </div>
-              <div className="md-stat-card__sub">&nbsp;</div>
+              <div className="md-stat-card__sub">{member?.renewal_date ? "Keep your plan active" : "No renewal date set"}</div>
             </div>
 
             <div className="md-stat-card">
@@ -297,8 +422,8 @@ export default function MemberDashboard() {
                   <IconTrend />
                 </div>
               </div>
-              <div className="md-stat-card__value">84</div>
-              <div className="md-stat-card__sub md-stat-card__sub--green">+12% since last month</div>
+              <div className="md-stat-card__value">{totalAttendance}</div>
+              <div className="md-stat-card__sub md-stat-card__sub--green">{totalAttendance >= 0 ? `+${Math.round((totalAttendance / (member?.membership_plan?.duration_days||1))*100)}% since last month` : "--"}</div>
             </div>
 
           </div>
@@ -364,7 +489,7 @@ export default function MemberDashboard() {
                 </div>
               </div>
 
-              <button className="md-reschedule-btn">RESCHEDULE SESSION</button>
+              <button className="md-reschedule-btn" onClick={handleRescheduleClick}>RESCHEDULE SESSION</button>
             </div>
 
           </div>
@@ -453,6 +578,65 @@ export default function MemberDashboard() {
 
       </main>
 
+      {/* Reschedule Modal */}
+      {showRescheduleModal && (
+        <div className="md-modal-overlay" onClick={handleRescheduleClose}>
+          <div className="md-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="md-modal__header">
+              <h2>Reschedule Session</h2>
+              <button className="md-modal__close" onClick={handleRescheduleClose}>✕</button>
+            </div>
+            <div className="md-modal__content">
+              <div className="md-form-group">
+                <label>New Date</label>
+                <input
+                  type="date"
+                  name="date"
+                  value={rescheduleForm.date}
+                  onChange={handleRescheduleChange}
+                  className="md-form-input"
+                />
+              </div>
+              <div className="md-form-group">
+                <label>Start Time</label>
+                <input
+                  type="time"
+                  name="startTime"
+                  value={rescheduleForm.startTime}
+                  onChange={handleRescheduleChange}
+                  className="md-form-input"
+                />
+              </div>
+              <div className="md-form-group">
+                <label>End Time</label>
+                <input
+                  type="time"
+                  name="endTime"
+                  value={rescheduleForm.endTime}
+                  onChange={handleRescheduleChange}
+                  className="md-form-input"
+                />
+              </div>
+            </div>
+            <div className="md-modal__footer">
+              <button
+                className="md-modal__cancel"
+                onClick={handleRescheduleClose}
+                disabled={rescheduling}
+              >
+                Cancel
+              </button>
+              <button
+                className="md-modal__confirm"
+                onClick={handleRescheduleSubmit}
+                disabled={rescheduling}
+              >
+                {rescheduling ? "Updating..." : "Confirm"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

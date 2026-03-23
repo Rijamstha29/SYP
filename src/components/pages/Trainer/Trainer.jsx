@@ -120,10 +120,11 @@ function getInitials(name) {
 }
 
 const initialTrainers = [
-  { id: "TR-001", name: "Viktor Vane",           specialization: "Powerlifting",    phone: "555-0123", email: "v.vane@fittrack.com",  members: 12 },
-  { id: "TR-002", name: "Sarah Steel Jenkins",   specialization: "Crossfit & HIIT", phone: "555-0456", email: "s.steel@fittrack.com", members: 24 },
-  { id: "TR-003", name: "Marcus Chen",           specialization: "Yoga & Mobility", phone: "555-0789", email: "m.chen@fittrack.com",  members: 18 },
-  { id: "TR-004", name: "Elena Rodriguez",       specialization: "Strength & Cardio", phone: "555-0321", email: "e.rod@fittrack.com",members: 31 },
+  { id: "TR-001", name: "Tony Stark (Iron Man)",        specialization: "HIIT & Power",      phone: "555-0101", email: "ironman@fittrack.com", members: 32 },
+  { id: "TR-002", name: "Steve Rogers (Captain America)", specialization: "Strength & Endurance", phone: "555-0102", email: "cap@fittrack.com", members: 28 },
+  { id: "TR-003", name: "Thor Odinson",                 specialization: "Functional Strength", phone: "555-0103", email: "thor@fittrack.com", members: 20 },
+  { id: "TR-004", name: "Natasha Romanoff (Black Widow)", specialization: "Agility & Mobility",  phone: "555-0104", email: "blackwidow@fittrack.com", members: 22 },
+  { id: "TR-005", name: "Bruce Banner (Hulk)",         specialization: "Bodybuilding",        phone: "555-0105", email: "hulk@fittrack.com", members: 26 },
 ];
 
 export default function Trainer() {
