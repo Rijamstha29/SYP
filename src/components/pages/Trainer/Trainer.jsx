@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { trainerAPI } from "../../../services/api";
 import "./Trainer.css";
 
 const navItems = [
@@ -119,24 +120,44 @@ function getInitials(name) {
   return name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase();
 }
 
-const initialTrainers = [
-  { id: "TR-001", name: "Tony Stark (Iron Man)",        specialization: "HIIT & Power",      phone: "555-0101", email: "ironman@fittrack.com", members: 32 },
-  { id: "TR-002", name: "Steve Rogers (Captain America)", specialization: "Strength & Endurance", phone: "555-0102", email: "cap@fittrack.com", members: 28 },
-  { id: "TR-003", name: "Thor Odinson",                 specialization: "Functional Strength", phone: "555-0103", email: "thor@fittrack.com", members: 20 },
-  { id: "TR-004", name: "Natasha Romanoff (Black Widow)", specialization: "Agility & Mobility",  phone: "555-0104", email: "blackwidow@fittrack.com", members: 22 },
-  { id: "TR-005", name: "Bruce Banner (Hulk)",         specialization: "Bodybuilding",        phone: "555-0105", email: "hulk@fittrack.com", members: 26 },
-];
-
 export default function Trainer() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [trainers,       setTrainers]       = useState(initialTrainers);
+  const [trainers,       setTrainers]       = useState([]);
+  const [loading,        setLoading]        = useState(true);
   const [search,         setSearch]         = useState("");
   const [modalOpen,      setModalOpen]      = useState(false);
   const [editingTrainer, setEditingTrainer] = useState(null);
   const [formState,      setFormState]      = useState({ name: "", specialization: "", phone: "", email: "", members: 0 });
   const [toast,          setToast]          = useState({ msg: "", show: false });
+
+  // Load trainers from API on mount
+  useEffect(() => {
+    loadTrainers();
+  }, []);
+
+  const loadTrainers = () => {
+    setLoading(true);
+    trainerAPI.getAll()
+      .then((res) => {
+        let trainersData = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+        const mapped = trainersData.map((t) => ({
+          id: t.id,
+          name: `${t.first_name} ${t.last_name}`,
+          specialization: t.specialty || "General Training",
+          phone: t.phone || "",
+          email: t.email || "",
+          members: 0, // API doesn't have this field yet
+        }));
+        setTrainers(mapped);
+        setLoading(false);
+      })
+      .catch((err) => {
+        console.error("Error loading trainers:", err);
+        setLoading(false);
+      });
+  };
 
   const isActive = (route) => location.pathname === route;
 
@@ -164,8 +185,15 @@ export default function Trainer() {
   };
   const handleDelete = (id) => {
     if (!window.confirm("Remove this trainer?")) return;
-    setTrainers((prev) => prev.filter((t) => t.id !== id));
-    showToast("Trainer removed.");
+    trainerAPI.delete(id)
+      .then(() => {
+        setTrainers((prev) => prev.filter((t) => t.id !== id));
+        showToast("✓ Trainer removed.");
+      })
+      .catch((err) => {
+        console.error("Error deleting trainer:", err);
+        showToast("⚠ Failed to delete trainer");
+      });
   };
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -174,19 +202,59 @@ export default function Trainer() {
   const handleModalSubmit = (e) => {
     e.preventDefault();
     if (!formState.name || !formState.specialization) return;
-    const newTrainer = {
-      id:             editingTrainer ? editingTrainer.id : `TR-${String(trainers.length + 1).padStart(3, "0")}`,
-      name:           formState.name,
-      specialization: formState.specialization,
-      phone:          formState.phone,
-      email:          formState.email,
-      members:        formState.members,
+    
+    const payload = {
+      first_name: formState.name.split(" ")[0],
+      last_name: formState.name.split(" ").slice(1).join(" ") || formState.name.split(" ")[0],
+      email: formState.email,
+      phone: formState.phone,
+      specialty: formState.specialization,
+      rate: formState.rate || 0,
+      experience_years: 0,
+      is_available: true,
     };
-    setTrainers((prev) =>
-      editingTrainer ? prev.map((t) => (t.id === editingTrainer.id ? newTrainer : t)) : [...prev, newTrainer]
-    );
-    showToast(editingTrainer ? "✓ Trainer updated!" : "✓ Trainer added!");
-    setModalOpen(false);
+
+    if (editingTrainer) {
+      // Update existing trainer
+      trainerAPI.update(editingTrainer.id, payload)
+        .then((res) => {
+          const updated = {
+            id: editingTrainer.id,
+            name: formState.name,
+            specialization: formState.specialization,
+            phone: formState.phone,
+            email: formState.email,
+            members: formState.members,
+          };
+          setTrainers((prev) => prev.map((t) => (t.id === editingTrainer.id ? updated : t)));
+          showToast("✓ Trainer updated!");
+          setModalOpen(false);
+        })
+        .catch((err) => {
+          console.error("Error updating trainer:", err);
+          showToast("⚠ Failed to update trainer");
+        });
+    } else {
+      // Create new trainer
+      trainerAPI.create(payload)
+        .then((res) => {
+          const newTrainer = {
+            id: res.data.id,
+            name: formState.name,
+            specialization: formState.specialization,
+            phone: formState.phone,
+            email: formState.email,
+            members: formState.members || 0,
+          };
+          setTrainers((prev) => [...prev, newTrainer]);
+          showToast("✓ Trainer added!");
+          setModalOpen(false);
+        })
+        .catch((err) => {
+          console.error("Error creating trainer:", err);
+          showToast("⚠ Failed to add trainer");
+        });
+    }
   };
 
   return (
@@ -292,7 +360,7 @@ export default function Trainer() {
               <div>
                 <div className="tr-table-header__title">Staff Directory</div>
                 <div className="tr-table-header__sub">
-                  Showing <strong>{filtered.length}</strong> of <strong>{trainers.length}</strong> trainers
+                  {loading ? "Loading trainers..." : `Showing ${filtered.length} of ${trainers.length} trainers`}
                 </div>
               </div>
               <button className="tr-filter-btn"><IconFilter /> Filter & Sort</button>
@@ -311,7 +379,9 @@ export default function Trainer() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.length === 0 ? (
+                  {loading ? (
+                    <tr><td colSpan="6" className="tr-empty">Loading trainers...</td></tr>
+                  ) : filtered.length === 0 ? (
                     <tr><td colSpan="6" className="tr-empty">No trainers found.</td></tr>
                   ) : (
                     filtered.map((trainer) => (

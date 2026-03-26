@@ -120,9 +120,12 @@ export default function MembershipPlan({ onClose, onSave }) {
     const loadPlans = async () => {
       try {
         const res = await membershipPlanAPI.getAll();
-        setPlans(res.data);
+        // Handle paginated response
+        const plansData = res.data.results || res.data;
+        setPlans(Array.isArray(plansData) ? plansData : []);
       } catch (err) {
         console.error("Failed to load membership plans", err);
+        setPlans([]);
       }
     };
     loadPlans();

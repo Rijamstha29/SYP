@@ -6,7 +6,7 @@ from django.urls import path, include
 from rest_framework.routers import DefaultRouter
 from rest_framework_simplejwt.views import TokenRefreshView
 from users.views import AuthViewSet, CustomTokenObtainPairView
-from members.views import MemberViewSet, MembershipPlanViewSet, AttendanceViewSet, PaymentViewSet
+from members.views import MemberViewSet, MembershipPlanViewSet, AttendanceViewSet, PaymentViewSet, TrainerViewSet, TrainerSessionViewSet, LoginActivityViewSet, NotificationViewSet
 from schedules.views import MemberScheduleViewSet, ShiftRecommendationViewSet
 from shifts.views import ShiftViewSet, MemberShiftViewSet
 
@@ -21,6 +21,10 @@ router.register(r'shifts', ShiftViewSet, basename='shifts')
 router.register(r'member-shifts', MemberShiftViewSet, basename='member-shifts')
 router.register(r'attendance', AttendanceViewSet, basename='attendance')
 router.register(r'payments', PaymentViewSet, basename='payments')
+router.register(r'trainers', TrainerViewSet, basename='trainers')
+router.register(r'trainer-sessions', TrainerSessionViewSet, basename='trainer-sessions')
+router.register(r'login-activities', LoginActivityViewSet, basename='login-activities')
+router.register(r'notifications', NotificationViewSet, basename='notifications')
 
 urlpatterns = [
     path('admin/', admin.site.urls),

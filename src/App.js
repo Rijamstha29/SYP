@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route, useNavigate, useLocation } from "react-router-dom";
+import { Routes, Route, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 
 import LandingPage       from "./components/pages/Home/LandingPage";
@@ -20,6 +20,31 @@ import BookTrainer       from "./components/pages/Trainer/BookTrainer";
 import MemberProfile     from "./components/pages/Member/MemberProfile";
 import Adminsettings     from "./components/pages/Admin/Adminsettings";
 
+
+const getCurrentUser = () => {
+  try {
+    const user = JSON.parse(localStorage.getItem("user"));
+    return user || null;
+  } catch {
+    return null;
+  }
+};
+
+const requireAdmin = (component) => {
+  const user = getCurrentUser();
+  if (!user || String(user.role).toLowerCase() !== "admin") {
+    return <Navigate to="/login" replace />;
+  }
+  return component;
+};
+
+const requireMember = (component) => {
+  const user = getCurrentUser();
+  if (!user || String(user.role).toLowerCase() !== "member") {
+    return <Navigate to="/login" replace />;
+  }
+  return component;
+};
 
 function MembershipPlanPage() {
   const navigate = useNavigate();
@@ -61,16 +86,16 @@ export default function App() {
       <Route path="/reset-password" element={withPageTransition(<ResetPassword />)} />
 
       {/* ── Dashboard ── */}
-      <Route path="/admin/dashboard"  element={withPageTransition(<AdminDashboard />)} />
-      <Route path="/dashboard"        element={withPageTransition(<AdminDashboard />)} />
-      <Route path="/member/dashboard" element={withPageTransition(<MemberDashboard />)} />
+      <Route path="/admin/dashboard"  element={withPageTransition(requireAdmin(<AdminDashboard />))} />
+      <Route path="/dashboard"        element={withPageTransition(requireAdmin(<AdminDashboard />))} />
+      <Route path="/member/dashboard" element={withPageTransition(requireMember(<MemberDashboard />))} />
 
       {/* ── Admin Pages ── */}
-      <Route path="/members"        element={withPageTransition(<ManageMembers />)} />
-      <Route path="/membershipplan" element={withPageTransition(<MembershipPlanPage />)} />
-      <Route path="/trainer"        element={withPageTransition(<Trainer />)} />
-      <Route path="/attendance"     element={withPageTransition(<AttendanceReport />)} />
-      <Route path="/admin/settings" element={withPageTransition(<Adminsettings />)} />
+      <Route path="/members"        element={withPageTransition(requireAdmin(<ManageMembers />))} />
+      <Route path="/membershipplan" element={withPageTransition(requireAdmin(<MembershipPlanPage />))} />
+      <Route path="/trainer"        element={withPageTransition(requireAdmin(<Trainer />))} />
+      <Route path="/attendance"     element={withPageTransition(requireAdmin(<AttendanceReport />))} />
+      <Route path="/admin/settings" element={withPageTransition(requireAdmin(<Adminsettings />))} />
 
       {/* ── Member Pages ── */}
       <Route path="/member/membership" element={withPageTransition(<MyMembership />)} />

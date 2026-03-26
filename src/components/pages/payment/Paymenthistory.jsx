@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { paymentAPI } from "../../../services/api";
+import { paymentAPI, memberAPI } from "../../../services/api";
+import { formatCurrency } from "../../../utils/currencyFormatter";
+import NotificationBell from "../../NotificationBell";
 import "./Paymenthistory.css";
 
 // ─────────────────────────────────────────
@@ -15,25 +17,7 @@ const navItems = [
   { label: "Profile",            route: "/member/profile",    icon: "user"     },
 ];
 
-// ─────────────────────────────────────────
-// MOCK DATA — preserved as fallback if API is unavailable
-// ─────────────────────────────────────────
-const ALL_TRANSACTIONS = [
-  { id: "PAY-7109", amount: 120.0, date: "Jul 12, 2023", method: "master", last4: "5555", status: "Paid" },
-  { id: "PAY-6582", amount: 15.0, date: "Jun 30, 2023", method: "wallet", last4: null, status: "Paid" },
-  { id: "PAY-6201", amount: 120.0, date: "Jun 12, 2023", method: "visa", last4: "4242", status: "Paid" },
-  { id: "PAY-5844", amount: 120.0, date: "May 12, 2023", method: "master", last4: "5555", status: "Paid" },
-  { id: "PAY-5490", amount: 30.0, date: "Apr 30, 2023", method: "apple", last4: null, status: "Paid" },
-  { id: "PAY-5112", amount: 120.0, date: "Apr 12, 2023", method: "visa", last4: "4242", status: "Paid" },
-  { id: "PAY-4803", amount: 120.0, date: "Mar 12, 2023", method: "visa", last4: "4242", status: "Paid" },
-  { id: "PAY-4401", amount: 60.0, date: "Feb 28, 2023", method: "wallet", last4: null, status: "Paid" },
-  { id: "PAY-4100", amount: 120.0, date: "Feb 12, 2023", method: "master", last4: "5555", status: "Paid" },
-  { id: "PAY-3750", amount: 120.0, date: "Jan 31, 2023", method: "visa", last4: "4242", status: "Refunded" },
-  { id: "PAY-3401", amount: 120.0, date: "Jan 12, 2023", method: "visa", last4: "4242", status: "Paid" },
-  { id: "PAY-3050", amount: 45.0, date: "Dec 25, 2022", method: "apple", last4: null, status: "Paid" },
-  { id: "PAY-2700", amount: 120.0, date: "Dec 12, 2022", method: "master", last4: "5555", status: "Paid" },
-  { id: "PAY-2310", amount: 120.0, date: "Nov 12, 2022", method: "visa", last4: "4242", status: "Pending" },
-];
+// NOTE: Mock data removed - all payments now fetched from real backend API
 
 const ROWS_PER_PAGE = 6;
 
@@ -199,23 +183,50 @@ export default function PaymentHistory() {
   const [showSupportToast, setShowSupportToast] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [memberData, setMemberData] = useState(null);
 
   useEffect(() => {
     const loadPayments = async () => {
       setLoading(true);
       try {
-        const res = await paymentAPI.getAll();
-        setTransactions(res.data.map((p) => ({
+        // Get logged in member data
+        const memberRes = await memberAPI.getMe();
+        setMemberData(memberRes.data);
+
+        // Get payments for this member
+        const res = await paymentAPI.getByMember(memberRes.data.id);
+        const paymentList = Array.isArray(res.data) ? res.data : (res.data?.results || []);
+        
+        let transactions = paymentList.map((p) => ({
           id: p.id || `PAY-${p.payment_id}`,
           amount: Number(p.amount || 0),
           date: new Date(p.payment_date || p.date || p.created_at).toLocaleDateString(),
           method: (p.payment_method || p.method || "wallet").toLowerCase(),
           last4: p.last_four_digits || p.transaction_id?.slice(-4) || null,
           status: p.status || "Paid",
-        })));
+          planName: p.membership_plan?.name || null,
+        }));
+
+        // If member has selected plan but payment is pending, add a pending transaction
+        if (memberRes.data.membership_plan && memberRes.data.payment_status === 'pending') {
+          transactions.unshift({
+            id: `PENDING-${memberRes.data.id}`,
+            amount: Number(memberRes.data.membership_plan.price),
+            date: "Pending",
+            method: "pending",
+            last4: null,
+            status: "Pending",
+            planName: memberRes.data.membership_plan.name,
+          });
+        }
+        
+        setTransactions(transactions);
+        
+        if (paymentList.length === 0) {
+          setError("No payment records found");
+        }
       } catch (err) {
-        setError("Unable to load payments. Using fallback data.");
-        setTransactions(ALL_TRANSACTIONS);
+        setError("Unable to load payments.");
         console.error("Payment API Error:", err);
       } finally {
         setLoading(false);
@@ -331,10 +342,7 @@ export default function PaymentHistory() {
         <header className="md-topbar">
           <div className="md-topbar__title">Payment History</div>
           <div className="md-topbar__right">
-            <button className="md-notif">
-              <IconBell />
-              <span className="md-notif__dot" />
-            </button>
+            <NotificationBell memberId={memberData?.id} />
             <div className="md-profile">
               <div className="md-profile__avatar">{profileInitials}</div>
               <span className="md-profile__name">{profileName}</span>
@@ -371,8 +379,8 @@ export default function PaymentHistory() {
             <div className="ph-summary-card ph-summary-card--brand">
               <div className="ph-summary-card__body">
                 <div className="ph-summary-card__label">TOTAL PAID</div>
-                <div className="ph-summary-card__value">${totalPaid.toLocaleString("en-US", { minimumFractionDigits: 2 })}</div>
-                <div className="ph-summary-card__note">Since joining in Jan 2023</div>
+                <div className="ph-summary-card__value">{formatCurrency(totalPaid)}</div>
+                <div className="ph-summary-card__note">Since joining {memberData?.join_date ? new Date(memberData.join_date).toLocaleDateString() : "N/A"}</div>
               </div>
               <div className="ph-summary-card__icon ph-summary-card__icon--brand">
                 <IconDollar />
@@ -382,8 +390,12 @@ export default function PaymentHistory() {
             <div className="ph-summary-card">
               <div className="ph-summary-card__body">
                 <div className="ph-summary-card__label">LAST PAYMENT</div>
-                <div className="ph-summary-card__value">$120.00</div>
-                <div className="ph-summary-card__note">Processed on Oct 12, 2023</div>
+                <div className="ph-summary-card__value">
+                  {transactions.length > 0 ? formatCurrency(transactions[0].amount) : "N/A"}
+                </div>
+                <div className="ph-summary-card__note">
+                  {transactions.length > 0 ? `Processed on ${transactions[0].date}` : "No payments yet"}
+                </div>
               </div>
               <div className="ph-summary-card__icon">
                 <IconCalendar />
@@ -392,9 +404,13 @@ export default function PaymentHistory() {
 
             <div className="ph-summary-card">
               <div className="ph-summary-card__body">
-                <div className="ph-summary-card__label">NEXT PAYMENT</div>
-                <div className="ph-summary-card__value">$120.00</div>
-                <div className="ph-summary-card__note">Due on Nov 12, 2023</div>
+                <div className="ph-summary-card__label">MEMBERSHIP STATUS</div>
+                <div className="ph-summary-card__value">
+                  {memberData?.status ? memberData.status.charAt(0).toUpperCase() + memberData.status.slice(1) : "N/A"}
+                </div>
+                <div className="ph-summary-card__note">
+                  {memberData?.renewal_date ? `Renews ${new Date(memberData.renewal_date).toLocaleDateString()}` : "No active plan"}
+                </div>
               </div>
               <div className="ph-summary-card__icon">
                 <IconCreditCard />
@@ -469,7 +485,7 @@ export default function PaymentHistory() {
                     paginated.map((t) => (
                       <tr key={t.id} className="ph-table__row">
                         <td className="ph-table__id">{t.id}</td>
-                        <td className="ph-table__amount">${t.amount.toFixed(2)}</td>
+                        <td className="ph-table__amount">{formatCurrency(t.amount)}</td>
                         <td className="ph-table__date">{t.date}</td>
                         <td><MethodCell method={t.method} last4={t.last4} /></td>
                         <td>

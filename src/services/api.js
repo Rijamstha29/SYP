@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:5000/api';
+const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://127.0.0.1:8000/api';
 
 // Create axios instance
 const apiClient = axios.create({
@@ -36,11 +36,11 @@ apiClient.interceptors.response.use(
 // ============ AUTHENTICATION ENDPOINTS ============
 
 export const authAPI = {
-  login: (email, password) =>
-    apiClient.post('/auth/login/', { email, password }),
+  login: (email, password, role = 'Member') =>
+    apiClient.post('/auth/login/', { email, password, role }),
 
-  register: (email, username, password, role = 'member', firstName = '', lastName = '', phone = '', dob = null, gender = '', address = '') =>
-    apiClient.post('/auth/register/', { email, username, password, role, first_name: firstName, last_name: lastName, phone, dob, gender, address }),
+  register: (email, username, password, role = 'member', firstName = '', lastName = '', phone = '', dob = null, gender = '', address = '', membershipPlan = null) =>
+    apiClient.post('/auth/register/', { email, username, password, role, first_name: firstName, last_name: lastName, phone, dob, gender, address, membership_plan: membershipPlan }),
 
   forgotPassword: (email) =>
     apiClient.post('/auth/forgot_password/', { email }),
@@ -118,6 +118,18 @@ export const paymentAPI = {
     apiClient.get('/payments/', { params: { status } }),
 };
 
+// ============ LOGIN ACTIVITY ENDPOINTS ============
+export const loginActivityAPI = {
+  getAll: (params = {}) =>
+    apiClient.get('/login-activities/', { params }),
+
+  getById: (id) =>
+    apiClient.get(`/login-activities/${id}/`),
+
+  getByMember: (memberId) =>
+    apiClient.get('/login-activities/', { params: { member: memberId } }),
+};
+
 // ============ ATTENDANCE ENDPOINTS ============
 
 export const attendanceAPI = {
@@ -185,6 +197,37 @@ export const trainerSessionAPI = {
 
   cancel: (id) =>
     apiClient.patch(`/trainer-sessions/${id}/`, { status: 'cancelled' }),
+};
+
+// ============ NOTIFICATION ENDPOINTS ============
+
+export const notificationAPI = {
+  getAll: (params = {}) =>
+    apiClient.get('/notifications/', { params }),
+
+  getById: (id) =>
+    apiClient.get(`/notifications/${id}/`),
+
+  create: (data) =>
+    apiClient.post('/notifications/', data),
+
+  getByMember: (memberId) =>
+    apiClient.get('/notifications/', { params: { member: memberId } }),
+
+  getUnreadCount: () =>
+    apiClient.get('/notifications/unread_count/'),
+
+  markAsRead: (id) =>
+    apiClient.post(`/notifications/${id}/mark_read/`),
+
+  markAllAsRead: () =>
+    apiClient.post('/notifications/mark_all_read/'),
+
+  getUnread: (memberId) =>
+    apiClient.get('/notifications/', { params: { member: memberId, is_read: false } }),
+
+  getByType: (memberId, notificationType) =>
+    apiClient.get('/notifications/', { params: { member: memberId, notification_type: notificationType } }),
 };
 
 // Export the main client for any custom requests

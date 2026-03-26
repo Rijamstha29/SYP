@@ -195,18 +195,24 @@ export default function ManageMembers() {
       setLoadingMembers(true);
       try {
         const res = await memberAPI.getAll();
-        setMembers(res.data.map((m) => ({
+        // Handle both array and paginated response formats
+        const membersData = Array.isArray(res.data) 
+          ? res.data 
+          : (res.data?.results || []);
+        
+        setMembers((Array.isArray(membersData) ? membersData : []).map((m) => ({
           id: m.id,
-          name: `${m.user.first_name || ""} ${m.user.last_name || ""}`.trim() || m.user.username || m.user.email,
-          email: m.user.email,
+          name: `${m.user?.first_name || ""} ${m.user?.last_name || ""}`.trim() || m.user?.username || m.user?.email || "",
+          email: m.user?.email || "",
           phone: m.phone || "",
-          plan: m.membership_plan?.name || "",
-          expiry: m.renewal_date || "",
-          status: m.status || "Active",
+          plan: m.membership_plan?.name || "No Plan",
+          expiry: m.renewal_date || "N/A",
+          status: (m.status || "active").charAt(0).toUpperCase() + (m.status || "active").slice(1),
           memberObj: m,
         })));
       } catch (err) {
         console.error("Failed to load members", err);
+        setMembers([]);
       } finally {
         setLoadingMembers(false);
       }
@@ -252,48 +258,77 @@ export default function ManageMembers() {
   const saveMember = async () => {
     if (!form.name.trim() || !form.email.trim()) return;
 
-    const payload = {
-      member_id: form.id || `GF-${Math.floor(Math.random() * 9000 + 1000)}`,
-      phone: form.phone,
-      membership_plan: null,
-      status: form.status.toLowerCase(),
-      renewal_date: form.expiry,
-      // `user` creation should already be done via auth register / user profile flow.
-      user: null,
-    };
+    const [firstName, ...lastNameParts] = form.name.trim().split(" ");
+    const lastName = lastNameParts.join(" ") || firstName;
 
     if (editIndex !== null) {
+      // Update existing member
       try {
         const member = filtered[editIndex];
-        await memberAPI.update(member.id, payload);
+        const updatePayload = {
+          user_first_name: firstName,
+          user_last_name: lastName,
+          phone: form.phone,
+          membership_plan_id: form.plan === "No Plan" ? null : parseInt(form.plan) || null,
+          status: form.status.toLowerCase(),
+          renewal_date: form.expiry || null,
+        };
+        await memberAPI.update(member.id, updatePayload);
         setMembers((prev) => prev.map((m) => (m.id === member.id ? { ...m, ...form } : m)));
         showToast("✓ Member updated!");
+        setShowModal(false);
       } catch (err) {
         console.error("Update member failed", err);
-        showToast("⚠ Member update failed.");
+        showToast("⚠ Member update failed. " + (err.response?.data?.detail || ""));
       }
     } else {
+      // Create new user and member via register endpoint
       try {
-        const newMember = await memberAPI.create(payload);
-        setMembers((prev) => [{
-          id: newMember.data.id,
-          name: form.name,
+        const payload = {
           email: form.email,
+          username: form.email.split("@")[0],  // Use email prefix as username
+          password: Math.random().toString(36).slice(-12),  // Generate random password
+          role: "member",
+          first_name: firstName,
+          last_name: lastName,
+          phone: form.phone,
+          membership_plan: form.plan === "No Plan" ? null : parseInt(form.plan) || null,
+        };
+        
+        // Import the API call - we need userAPI for registration
+        const response = await fetch("/api/users/register/", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        
+        if (!response.ok) {
+          const errData = await response.json();
+          throw new Error(JSON.stringify(errData));
+        }
+        
+        const newUser = await response.json();
+        const newMember = await memberAPI.getAll();
+        const createdMember = newMember.data.results?.find(m => m.user.id === newUser.id) || 
+                              newMember.data.find(m => m.user.id === newUser.id);
+        
+        setMembers((prev) => [{
+          id: createdMember?.id || newUser.id,
+          name: `${newUser.first_name} ${newUser.last_name}`,
+          email: newUser.email,
           phone: form.phone,
           plan: form.plan,
           expiry: form.expiry,
           status: form.status,
-          memberObj: newMember.data,
+          memberObj: createdMember,
         }, ...prev]);
-        showToast("✓ Member added!");
+        showToast("✓ Member added! (Temporary password sent to email)");
+        setShowModal(false);
       } catch (err) {
         console.error("Create member failed", err);
-        showToast("⚠ Member creation failed.");
+        showToast("⚠ Member creation failed. " + (typeof err.message === 'string' ? err.message.substring(0, 50) : ""));
       }
     }
-
-    setShowModal(false);
-    setEditIndex(null);
   };
   const deleteMember = async (index) => {
     if (!window.confirm(`Delete ${filtered[index].name}?`)) return;
@@ -511,7 +546,15 @@ export default function ManageMembers() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.length === 0 ? (
+                  {loadingMembers ? (
+                    <tr>
+                      <td colSpan="7" className="mm-table__empty">
+                        <div className="mm-table__empty-inner">
+                          <span>Loading members...</span>
+                        </div>
+                      </td>
+                    </tr>
+                  ) : filtered.length === 0 ? (
                     <tr>
                       <td colSpan="7" className="mm-table__empty">
                         <div className="mm-table__empty-inner">

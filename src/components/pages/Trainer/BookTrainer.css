@@ -249,6 +249,25 @@ html, body, #root {
 }
 .bt-search input::placeholder { color: var(--muted); }
 
+.bt-plan-filter label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.bt-plan-filter select {
+  margin-left: 4px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
 .bt-filter-btn {
   display: flex; align-items: center; gap: 6px;
   padding: 8px 16px;
@@ -635,6 +654,36 @@ html, body, #root {
 }
 
 .bt-modal__success-sub {
+  font-size: 13px; color: var(--muted-2); line-height: 1.7;
+}
+
+/* Loading state */
+.bt-modal__loading {
+  padding: 48px 32px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px;
+  text-align: center;
+  animation: fadeIn 0.3s ease;
+}
+
+.bt-modal__spinner {
+  width: 40px; height: 40px;
+  border: 3px solid var(--border);
+  border-top: 3px solid var(--brand);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.bt-modal__loading-title {
+  font-family: var(--ff-display); font-size: 22px; font-weight: 700;
+  color: var(--brand); letter-spacing: 0.04em;
+}
+
+.bt-modal__loading-sub {
   font-size: 13px; color: var(--muted-2); line-height: 1.7;
 }
 

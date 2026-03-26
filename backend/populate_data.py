@@ -68,12 +68,89 @@ def populate_shifts():
         if created:
             print(f"Created shift: {shift.name}")
 
+
+def populate_trainers():
+    """Create default trainers"""
+    from members.models import Trainer
+
+    trainers = [
+        {
+            'first_name': 'Steve',
+            'last_name': 'Rogers',
+            'email': 'steve.rogers@fittrack.local',
+            'phone': '555-0101',
+            'specialty': 'Mobility & Boxing',
+            'rate': 55.00,
+            'experience_years': 15,
+            'is_available': True,
+            'bio': 'Veteran program for disciplined strength, conditioning, and leadership.',
+        },
+        {
+            'first_name': 'Thor',
+            'last_name': 'Odinson',
+            'email': 'thor.odinson@fittrack.local',
+            'phone': '555-0102',
+            'specialty': 'Bodybuilding',
+            'rate': 58.00,
+            'experience_years': 8,
+            'is_available': True,
+            'bio': 'Asgardian-level power training with hammer-strength mechanics.',
+        },
+        {
+            'first_name': 'Natasha',
+            'last_name': 'Romanoff',
+            'email': 'natasha.romanoff@fittrack.local',
+            'phone': '555-0103',
+            'specialty': 'Yoga & Calisthenics',
+            'rate': 62.00,
+            'experience_years': 10,
+            'is_available': True,
+            'bio': 'Stealthy, precise body control training with flexibility and combat agility.',
+        },
+        {
+            'first_name': 'Bruce',
+            'last_name': 'Banner',
+            'email': 'bruce.banner@fittrack.local',
+            'phone': '555-0104',
+            'specialty': 'Strength',
+            'rate': 65.00,
+            'experience_years': 14,
+            'is_available': True,
+            'bio': 'Scientifically driven mass-building for huge gains and controlled power.',
+        },
+    ]
+
+    for trainer_data in trainers:
+        trainer, created = Trainer.objects.get_or_create(
+            email=trainer_data['email'],
+            defaults=trainer_data
+        )
+        if created:
+            print(f"Created trainer: {trainer.first_name} {trainer.last_name}")
+
+
+def ensure_admin_user():
+    from users.models import User
+    admin_email = 'admin@fittrack.local'
+    admin_username = 'admin'
+    admin_password = 'Admin123!'
+
+    if not User.objects.filter(email=admin_email).exists():
+        User.objects.create_superuser(username=admin_username, email=admin_email, password=admin_password, role='admin')
+        print(f"Created default admin user: {admin_email} / {admin_password}")
+    else:
+        print("Default admin user already exists")
+
+
 if __name__ == '__main__':
     print("Populating initial data...")
     populate_membership_plans()
     populate_shifts()
+    populate_trainers()
+    ensure_admin_user()
     print("Done!")
 
 # Also call functions when imported/executed
 populate_membership_plans()
 populate_shifts()
+populate_trainers()

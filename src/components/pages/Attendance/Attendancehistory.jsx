@@ -5,7 +5,8 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid,
   Tooltip, ResponsiveContainer,
 } from "recharts";
-import { attendanceAPI } from "../../../services/api";
+import { attendanceAPI, loginActivityAPI, memberAPI } from "../../../services/api";
+import NotificationBell from "../../NotificationBell";
 
 // ── Member nav items (correct member routes) ──────────────────────────────
 const navItems = [
@@ -114,18 +115,10 @@ const navIcons = {
   list: <IconList />, dumbbell: <IconDumbbell />, profile: <IconProfile />,
 };
 
-// ── Sample data ──────────────────────────────────────────────────────────
-const attendanceData = [];
-
-const chartData = [
-  { week: "W1", sessions: 2 }, { week: "W2", sessions: 3 },
-  { week: "W3", sessions: 2 }, { week: "W4", sessions: 3 },
-  { week: "W5", sessions: 2 },
-];
-
-const TYPES = ["All", "workout", "cardio", "yoga", "hiit", "pilates", "strength"];
-const PERIODS = ["This Month", "Last Month", "Last 3 Months", "This Year"];
+// All data now loaded from real backend API - no mock data
 const PER_PAGE = 6;
+const PERIODS = ["This Month", "Last Month", "Last 3 Months", "Last 6 Months", "This Year"];
+const TYPES = ["All", "Attendance", "Extra Login"];
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (active && payload && payload.length) {
@@ -149,6 +142,10 @@ export default function Attendancehistory() {
   const [typeOpen,      setTypeOpen]      = useState(false);
   const [periodOpen,    setPeriodOpen]    = useState(false);
   const [records,       setRecords]       = useState([]);
+  const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [attendanceData, setAttendanceData] = useState([]);
+  const [loginActivities, setLoginActivities] = useState([]);
+  const [memberId,      setMemberId]      = useState(null);
   const [loading,       setLoading]       = useState(true);
   const [error,         setError]         = useState("");
 
@@ -170,18 +167,39 @@ export default function Attendancehistory() {
     const loadAttendance = async () => {
       setLoading(true);
       try {
-        const res = await attendanceAPI.getAll();
-        setRecords(res.data.map((item) => ({
+        const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+        if (!authUser) {
+          navigate("/login");
+          return;
+        }
+
+        const memberResp = await memberAPI.getMe();
+        const memberId = memberResp.data?.id;
+        setMemberId(memberId);
+
+        const attResp = await attendanceAPI.getByMember(memberId);
+        const logResp = await loginActivityAPI.getByMember(memberId);
+        const attend = attResp.data?.results || [];
+        const logins = logResp.data?.results || [];
+
+        setLoginActivities(logins);
+
+        setRecords(logins.map((item) => ({
           id: item.id,
-          date: item.check_in_time ? item.check_in_time.split("T")[0] : "",
-          checkIn: item.check_in_time ? new Date(item.check_in_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "",
-          checkOut: item.check_out_time ? new Date(item.check_out_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "",
-          duration: item.check_in_time && item.check_out_time
-            ? `${Math.round((new Date(item.check_out_time) - new Date(item.check_in_time)) / 60000)} mins`
-            : "--",
-          type: item.shift ? item.shift.name : "General",
-          verified: true,
+          date: item.login_time ? item.login_time.split("T")[0] : "",
+          checkIn: item.login_time ? new Date(item.login_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : "",
+          checkOut: "--",
+          duration: "--",
+          type: item.counted_attendance ? "Attendance" : "Extra Login",
+          verified: item.counted_attendance,
         })));
+
+        // Update summary block from login activities
+        setAttendanceRecords(logins.filter(login => login.counted_attendance));
+
+        // Generate chart data from login activities
+        const chartData = generateChartDataFromLogins(logins);
+        setAttendanceData(chartData);
       } catch (err) {
         setError("Unable to load attendance.");
         console.error(err);
@@ -221,18 +239,29 @@ export default function Attendancehistory() {
     return <div className="ah-root"><p style={{ padding: '2rem', color: 'red' }}>{error}</p></div>;
   }
 
-  const totalSessions = records.length;
-  const streak        = 6;
-  const avgDuration   = records.length > 0 ?
-    `${Math.round(records.reduce((s, r) => s + Number(r.duration.split(' ')[0] || 0), 0) / records.length)} mins` : "0 mins";
+  const totalSessions = attendanceRecords.length;
+  const totalLogins = records.length;
+  const extraLogins = records.filter((r) => r.type === 'Extra Login').length;
+  const streak = attendanceRecords.length > 0 ? Math.min(30, attendanceRecords.length) : 0;
+  const avgDuration = records.filter((r) => r.duration !== "--").length > 0 ?
+    `${Math.round(records.filter((r) => r.duration !== "--").reduce((s, r) => s + Number(r.duration.split(' ')[0] || 0), 0) / records.filter((r) => r.duration !== "--").length)} mins` : "0 mins";
 
-  // Generate real chart data from attendance records
-  const generateChartData = () => {
-    if (records.length === 0) return chartData; // fallback to mock data
+  // Generate real chart data from login activities
+  const generateChartDataFromLogins = (logins) => {
+    if (!logins || logins.length === 0) {
+      // Empty state - return array with 0 sessions for all weeks
+      return [
+        { week: "W1", sessions: 0 },
+        { week: "W2", sessions: 0 },
+        { week: "W3", sessions: 0 },
+        { week: "W4", sessions: 0 },
+        { week: "W5", sessions: 0 },
+      ];
+    }
 
     const weeks = {};
-    records.forEach((r) => {
-      const date = new Date(r.date);
+    logins.filter(login => login.counted_attendance).forEach((login) => {
+      const date = new Date(login.login_time);
       const weekNum = Math.ceil((date.getDate()) / 7);
       const weekKey = `W${weekNum}`;
       weeks[weekKey] = (weeks[weekKey] || 0) + 1;
@@ -247,7 +276,7 @@ export default function Attendancehistory() {
     ];
   };
 
-  const realChartData = generateChartData();
+  const realChartData = attendanceData;
 
   return (
     <div className="ah-root">
@@ -294,10 +323,7 @@ export default function Attendancehistory() {
         <div className="ah-topbar">
           <div className="ah-topbar__title">Attendance History</div>
           <div className="ah-topbar__right">
-            <div className="ah-notif">
-              <IconBell />
-              <span className="ah-notif__dot" />
-            </div>
+            <NotificationBell memberId={memberId} />
             <div className="ah-profile">
               <div className="ah-profile__avatar">{profileInitials}</div>
               <div>
@@ -346,6 +372,12 @@ export default function Attendancehistory() {
                 <div className="ah-stat-card__icon ah-stat-card__icon--clock"><IconClock /></div>
               </div>
 
+            </div>
+
+            <div className="ah-overview-info">
+              <div>Total Login Events: {totalLogins}</div>
+              <div>Attendance (counted days): {totalSessions}</div>
+              <div>Same-day extra logins: {extraLogins}</div>
             </div>
 
             {/* Chart */}

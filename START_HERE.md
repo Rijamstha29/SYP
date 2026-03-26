@@ -9,12 +9,12 @@
 ### Copy this entire command and paste it:
 
 ```bash
-cd "c:/Users/Rijam Shrestha/FitTrack/backend" && source venv/Scripts/activate && python manage.py runserver 5000
+cd "c:/Users/Rijam Shrestha/FitTrack/backend" && source venv/Scripts/activate && python manage.py runserver 8000
 ```
 
 **Expected Output:**
 ```
-Starting development server at http://127.0.0.1:5000/
+Starting development server at http://127.0.0.1:8000/
 Quit the server with CTRL-BREAK.
 ```
 
@@ -67,7 +67,7 @@ You should see your FitTrack website! 🎉
 
 Your website is now **FULLY RUNNING** with:
 
-✅ Working backend (Django on port 5000)
+✅ Working backend (Django on port 8000)
 ✅ Working frontend (React on port 3000)
 ✅ Database with all data
 ✅ Login/Signup system
@@ -100,7 +100,7 @@ Install Node.js from: https://nodejs.org/
 
 ### Error: `CORS error in browser console`
 - Make sure backend is running (Terminal 1)
-- Make sure port is 5000
+- Make sure port is 8000
 - Check .env.local file exists
 
 ### Error: `Cannot find module...`
@@ -116,8 +116,8 @@ npm install
 | URL | Purpose |
 |-----|---------|
 | http://localhost:3000 | Your website |
-| http://localhost:5000/admin/ | Admin panel (Django) |
-| http://localhost:5000/api/ | API docs |
+| http://localhost:8000/admin/ | Admin panel (Django) |
+| http://localhost:8000/api/ | API docs |
 
 ---
 

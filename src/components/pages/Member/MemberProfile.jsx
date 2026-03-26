@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { memberAPI } from "../../../services/api";
+import { memberAPI, loginActivityAPI } from "../../../services/api";
+import NotificationBell from "../../NotificationBell";
 import "./MemberProfile.css";
 
 // ─────────────────────────────────────────
@@ -15,34 +16,7 @@ const navItems = [
   { label: "Profile",            route: "/member/profile",    icon: "user"     },
 ];
 
-// ─────────────────────────────────────────
-// INITIAL PROFILE DATA
-// ─────────────────────────────────────────
-const INITIAL_PROFILE = {
-  fullName:  "Member",
-  memberId:  "",
-  dob:       "",
-  gender:    "",
-  email:     "",
-  phone:     "",
-  address:   "",
-  status:    "Active",
-  tier:      "Member",
-  plan:      "No plan",
-  progress:  0,
-  renewal:   "N/A",
-  sessions:  0,
-  streak:    0,
-  points:    0,
-  since:     new Date().getFullYear().toString(),
-  anniversary: "",
-};
-
-const RECENT_ACTIVITY = [
-  { label: "Morning Workout",   date: "Oct 24, 2023", duration: "1h 15m", color: "#e86414" },
-  { label: "Personal Training", date: "Oct 22, 2023", duration: "55m",    color: "#e86414" },
-  { label: "Evening Cardio",    date: "Oct 21, 2023", duration: "45m",    color: "#e86414" },
-];
+// Hardcoded profile data removed - all data now from API
 
 // ─────────────────────────────────────────
 // ICONS
@@ -269,9 +243,9 @@ function getDisplayProfile(member, authUser) {
     email: user.email || "",
     phone: member.phone || "",
     address: member.address || "",
-    status: member.status ? member.status.charAt(0).toUpperCase() + member.status.slice(1) : "Active",
+    status: member.membership_display_status || "Active",
     tier: member.membership_plan?.name || "Member",
-    plan: member.membership_plan?.name || "No plan",
+    plan: member.membership_plan?.name || (member.payment_status === 'pending' ? "Payment Pending" : "No plan"),
     progress: Math.min(100, member.session_count ? member.session_count * 4 : 0),
     renewal: member.renewal_date ? `${renewalDays} days` : "N/A",
     sessions: member.session_count || 0,
@@ -286,15 +260,33 @@ export default function MemberProfile() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [profile, setProfile] = useState(INITIAL_PROFILE);
+  const [profile, setProfile] = useState({
+    fullName: "Member",
+    memberId: "",
+    dob: "",
+    gender: "",
+    email: "",
+    phone: "",
+    address: "",
+    status: "Active",
+    tier: "Member",
+    plan: "No plan",
+    sessions: 0,
+    since: new Date().getFullYear().toString(),
+    anniversary: "",
+  });
+  const [member, setMember] = useState(null);
+  const [recentActivity, setRecentActivity] = useState([]);
   const [prefs, setPrefs]     = useState({ marketing: true, push: true, twofa: false });
   const [showPw, setShowPw]   = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [toast, setToast]     = useState(null);
   const [avatarUrl, setAvatarUrl] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const loadProfile = async () => {
+      setLoading(true);
       const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
       if (!authUser) {
         navigate("/login");
@@ -303,16 +295,36 @@ export default function MemberProfile() {
 
       try {
         const resp = await memberAPI.getMe();
-        const member = resp.data;
-        setProfile(getDisplayProfile(member, authUser));
+        const memberData = resp.data;
+        setMember(memberData);
+        setProfile(getDisplayProfile(memberData, authUser));
+
+        // Load recent login activity
+        try {
+          const activityResp = await loginActivityAPI.getByMember(memberData.id);
+          const activities = (activityResp.data || []).slice(0, 5);
+          setRecentActivity(activities.map((act) => ({
+            label: "Login Activity",
+            date: new Date(act.login_time).toLocaleDateString(),
+            time: new Date(act.login_time).toLocaleTimeString(),
+            color: "#e86414",
+          })));
+        } catch (err) {
+          console.error("Failed to load activity:", err);
+          setRecentActivity([]);
+        }
       } catch (error) {
         console.error("Failed to load member profile:", error);
         setProfile(getDisplayProfile(null, authUser));
+        setRecentActivity([]);
+      } finally {
+        setLoading(false);
       }
     };
 
     loadProfile();
   }, [navigate]);
+
 
   const isActive = (r) => location.pathname === r;
 
@@ -325,9 +337,41 @@ export default function MemberProfile() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleSaveProfile = (form) => {
-    setProfile((p) => ({ ...p, ...form }));
-    showToast("✓ Profile updated successfully!");
+  const handleSaveProfile = async (form) => {
+    try {
+      if (!member?.id) {
+        showToast("Unable to save profile. Member not found.");
+        return;
+      }
+
+      const payload = {
+        user: {
+          first_name: form.fullName.split(" ")[0] || "",
+          last_name: form.fullName.split(" ").slice(1).join(" ") || "",
+          email: form.email,
+        },
+        phone: form.phone,
+        dob: form.dob ? new Date(form.dob).toISOString().split('T')[0] : null,
+        gender: form.gender,
+        address: form.address,
+      };
+
+      const resp = await memberAPI.update(member.id, payload);
+      const updatedMember = resp.data;
+      setMember(updatedMember);
+      setProfile(getDisplayProfile(updatedMember, { ...member.user, first_name: updatedMember.user?.first_name, last_name: updatedMember.user?.last_name }));
+
+      const currentUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : {};
+      currentUser.first_name = payload.user.first_name;
+      currentUser.last_name = payload.user.last_name;
+      currentUser.email = payload.user.email;
+      localStorage.setItem("user", JSON.stringify(currentUser));
+
+      showToast("✓ Profile updated successfully!");
+    } catch (err) {
+      console.error("Error saving profile:", err);
+      showToast("Failed to update profile. Please try again.");
+    }
   };
 
   const handlePrefChange = (key, val) => {
@@ -382,10 +426,7 @@ export default function MemberProfile() {
         <header className="mp-topbar">
           <div className="mp-topbar__title">My Profile</div>
           <div className="mp-topbar__right">
-            <button className="mp-notif">
-              <IconBell />
-              <span className="mp-notif__dot" />
-            </button>
+            <NotificationBell memberId={member?.id} />
             <div className="mp-profile-top">
               <div className="mp-profile-top__avatar">{avatarUrl ? <img src={avatarUrl} alt="avatar" /> : initials}</div>
               <span className="mp-profile-top__name">{profile.fullName || "Member"}</span>
@@ -402,17 +443,17 @@ export default function MemberProfile() {
             <div className="mp-stat-strip__card">
               <div className="mp-stat-strip__icon mp-stat-strip__icon--brand"><IconTrend /></div>
               <div>
-                <div className="mp-stat-strip__label">Training Streak</div>
-                <div className="mp-stat-strip__value">{profile.streak} Days</div>
-                <div className="mp-stat-strip__note">+2 from last week</div>
+                <div className="mp-stat-strip__label">Total Sessions</div>
+                <div className="mp-stat-strip__value">{profile.sessions}</div>
+                <div className="mp-stat-strip__note">Member since {profile.since}</div>
               </div>
             </div>
             <div className="mp-stat-strip__card">
               <div className="mp-stat-strip__icon mp-stat-strip__icon--amber"><IconAward /></div>
               <div>
-                <div className="mp-stat-strip__label">Loyalty Points</div>
-                <div className="mp-stat-strip__value">{profile.points.toLocaleString()}</div>
-                <div className="mp-stat-strip__note">Gold Member</div>
+                <div className="mp-stat-strip__label">Status</div>
+                <div className="mp-stat-strip__value">{profile.status}</div>
+                <div className="mp-stat-strip__note">Membership: {profile.plan}</div>
               </div>
             </div>
             <div className="mp-stat-strip__card">
@@ -434,12 +475,12 @@ export default function MemberProfile() {
                 <div className="mp-avatar">
                   {avatarUrl ? (
                     <img src={avatarUrl} alt="avatar" className="mp-avatar__img" />
+                  ) : member?.avatar ? (
+                    <img src={member.avatar} alt="avatar" className="mp-avatar__img" />
                   ) : (
-                    <img
-                      src="https://images.unsplash.com/photo-1534438327276-14e5300c3a48?w=300&q=80"
-                      alt="gym"
-                      className="mp-avatar__img"
-                    />
+                    <div className="mp-avatar__placeholder">
+                      {initials}
+                    </div>
                   )}
                 </div>
                 <label className="mp-avatar__edit" title="Change photo">
@@ -564,16 +605,19 @@ export default function MemberProfile() {
                 </div>
               </div>
               <div className="mp-activity-list">
-                {RECENT_ACTIVITY.map((a, i) => (
+                {(recentActivity.slice(0, 3) || []).map((a, i) => (
                   <div key={i} className="mp-activity-item">
                     <span className="mp-activity-dot" style={{ background: a.color }} />
                     <div className="mp-activity-item__info">
                       <div className="mp-activity-item__label">{a.label}</div>
                       <div className="mp-activity-item__date">{a.date}</div>
                     </div>
-                    <span className="mp-activity-item__dur">{a.duration}</span>
+                    <span className="mp-activity-item__dur">--</span>
                   </div>
                 ))}
+                {recentActivity.length === 0 && (
+                  <div style={{ padding: "1rem", textAlign: "center", color: "#999" }}>No recent activity</div>
+                )}
               </div>
               <button className="mp-activity-card__link" onClick={() => navigate("/member/attendance")}>
                 View Attendance History

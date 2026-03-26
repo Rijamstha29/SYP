@@ -1,53 +1,38 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
   ResponsiveContainer, Area, AreaChart,
 } from "recharts";
 import "./AdminDashboard.css";
+import { memberAPI, paymentAPI } from "../../../services/api";
 
 // ─────────────────────────────────────────
-// DATA
+// REAL DATA - FETCHED FROM DATABASE
 // ─────────────────────────────────────────
-const monthlyRevenueData = [
-  { name: "Jan", revenue: 42000 },
-  { name: "Feb", revenue: 50000 },
-  { name: "Mar", revenue: 46000 },
-  { name: "Apr", revenue: 58000 },
-  { name: "May", revenue: 52000 },
-  { name: "Jun", revenue: 67000 },
+// Default fallback data (only shown if API fails)
+const defaultMonthlyRevenue = [
+  { name: "Jan", revenue: 0 },
+  { name: "Feb", revenue: 0 },
+  { name: "Mar", revenue: 0 },
+  { name: "Apr", revenue: 0 },
+  { name: "May", revenue: 0 },
+  { name: "Jun", revenue: 0 },
 ];
 
-const yearlyRevenueData = [
-  { name: "Jan", revenue: 310000 },
-  { name: "Feb", revenue: 380000 },
-  { name: "Mar", revenue: 420000 },
-  { name: "Apr", revenue: 395000 },
-  { name: "May", revenue: 450000 },
-  { name: "Jun", revenue: 510000 },
-  { name: "Jul", revenue: 490000 },
-  { name: "Aug", revenue: 530000 },
-  { name: "Sep", revenue: 560000 },
-  { name: "Oct", revenue: 580000 },
-  { name: "Nov", revenue: 610000 },
-  { name: "Dec", revenue: 640000 },
-];
-
-const growthData = [
-  { name: "Jan", value: 1200 },
-  { name: "Feb", value: 1350 },
-  { name: "Mar", value: 1420 },
-  { name: "Apr", value: 1600 },
-  { name: "May", value: 1850 },
-  { name: "Jun", value: 2100 },
-];
-
-const initialMembers = [
-  { name: "Marcus Thorne",   email: "m.thorne@example.com",  plan: "Premium",  status: "Active",  date: "Nov 12, 2023" },
-  { name: "Elena Rodriguez", email: "elena.r@example.com",   plan: "Standard", status: "Active",  date: "Nov 15, 2023" },
-  { name: "Jameson Blake",   email: "j.blake@example.com",   plan: "Premium",  status: "Expired", date: "Oct 1, 2023"  },
-  { name: "Sarah Jenkins",   email: "sarah.j@example.com",   plan: "Basic",    status: "Active",  date: "Nov 20, 2023" },
-  { name: "David Wu",        email: "d.wu@example.com",      plan: "Standard", status: "Active",  date: "Nov 22, 2023" },
+const defaultYearlyRevenue = [
+  { name: "Jan", revenue: 0 },
+  { name: "Feb", revenue: 0 },
+  { name: "Mar", revenue: 0 },
+  { name: "Apr", revenue: 0 },
+  { name: "May", revenue: 0 },
+  { name: "Jun", revenue: 0 },
+  { name: "Jul", revenue: 0 },
+  { name: "Aug", revenue: 0 },
+  { name: "Sep", revenue: 0 },
+  { name: "Oct", revenue: 0 },
+  { name: "Nov", revenue: 0 },
+  { name: "Dec", revenue: 0 },
 ];
 
 // ─────────────────────────────────────────
@@ -358,7 +343,16 @@ const AdminDashboard = () => {
   const navigate  = useNavigate();
   const location  = useLocation();
 
-  const [members, setMembers]             = useState(initialMembers);
+  // Real database data
+  const [members, setMembers]             = useState([]);
+  const [payments, setPayments]           = useState([]);
+  const [monthlyRevenueData, setMonthlyRevenue] = useState(defaultMonthlyRevenue);
+  const [yearlyRevenueData, setYearlyRevenue] = useState(defaultYearlyRevenue);
+  const [growthData, setGrowthData]       = useState([]);
+  const [loading, setLoading]             = useState(true);
+  const [error, setError]                 = useState(null);
+  
+  // UI State
   const [search, setSearch]               = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
   const [revenueMode, setRevenueMode]     = useState("monthly");
@@ -369,22 +363,99 @@ const AdminDashboard = () => {
   const toastTimer = useRef(null);
   const searchRef  = useRef(null);
 
-  // ── Derived stats
-  const totalMembers   = members.length + 2477;
-  const activeCount    = members.filter((m) => m.status === "Active").length + 1836;
-  const expiredCount   = members.filter((m) => m.status === "Expired").length + 213;
-  const monthlyRevenue = "$67,420";
+  // ── Fetch real data from database
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        setLoading(true);
+        // Fetch all members
+        const membersRes = await memberAPI.getAll();
+        // Handle both array and paginated response formats
+        const membersData = Array.isArray(membersRes.data) 
+          ? membersRes.data 
+          : (membersRes.data?.results || []);
+        setMembers(Array.isArray(membersData) ? membersData : []);
+
+        // Fetch all payments
+        const paymentsRes = await paymentAPI.getAll();
+        // Handle both array and paginated response formats
+        const paymentsData = Array.isArray(paymentsRes.data)
+          ? paymentsRes.data
+          : (paymentsRes.data?.results || []);
+        setPayments(Array.isArray(paymentsData) ? paymentsData : []);
+
+        // Calculate revenue by month
+        const monthlyMap = {};
+        const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+        
+        (Array.isArray(paymentsData) ? paymentsData : []).forEach(payment => {
+          if (payment.payment_date) {
+            const date = new Date(payment.payment_date);
+            const monthIdx = date.getMonth();
+            const monthName = monthNames[monthIdx];
+            monthlyMap[monthName] = (monthlyMap[monthName] || 0) + (payment.amount || 0);
+          }
+        });
+
+        // Build monthly revenue chart
+        const monthlyChart = monthNames.map(month => ({
+          name: month,
+          revenue: Math.round(monthlyMap[month] || 0)
+        }));
+        setMonthlyRevenue(monthlyChart);
+
+        // Build yearly revenue (same data repeated)
+        setYearlyRevenue(monthlyChart);
+
+        // Build growth data (member growth by month)
+        const growthMap = {};
+        (Array.isArray(membersData) ? membersData : []).forEach(member => {
+          if (member.join_date) {
+            const date = new Date(member.join_date);
+            const monthIdx = date.getMonth();
+            const monthName = monthNames[monthIdx];
+            growthMap[monthName] = (growthMap[monthName] || 0) + 1;
+          }
+        });
+
+        let cumulativeCount = 0;
+        const growthChart = monthNames.map(month => {
+          cumulativeCount += growthMap[month] || 0;
+          return { name: month, value: cumulativeCount };
+        });
+        setGrowthData(growthChart);
+
+        setError(null);
+      } catch (err) {
+        console.error("Error fetching dashboard data:", err);
+        setError("Failed to load data from database");
+        setMembers([]);
+        setPayments([]);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchData();
+  }, []);
+
+  // ── Derived stats from real database data
+  const totalMembers   = members.length;
+  const activeCount    = members.filter((m) => m.status === "active").length;
+  const expiredCount   = members.filter((m) => m.status === "expired").length;
+  const monthlyRevenue = payments.length > 0 ? payments.reduce((sum, p) => sum + (p.amount || 0), 0) : 0;
 
   const filtered = members.filter(
-    (m) =>
-      m.name.toLowerCase().includes(search.toLowerCase()) ||
-      m.email.toLowerCase().includes(search.toLowerCase()) ||
-      m.plan.toLowerCase().includes(search.toLowerCase())
+    (m) => {
+      const name = `${m.user?.first_name || ''} ${m.user?.last_name || ''}`.toLowerCase();
+      const email = (m.user?.email || '').toLowerCase();
+      const plan = (m.membership_plan?.name || '').toLowerCase();
+      const search_lower = search.toLowerCase();
+      return name.includes(search_lower) || email.includes(search_lower) || plan.includes(search_lower);
+    }
   );
 
   const revenueChartData = revenueMode === "monthly" ? monthlyRevenueData : yearlyRevenueData;
-
-  // ── Helpers
   const showToast = (message, type = "success") => {
     clearTimeout(toastTimer.current);
     setToast({ message, type, visible: true });
@@ -415,19 +486,29 @@ const AdminDashboard = () => {
   };
 
   const handleDownload = () => {
+    const dateStr = new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
     const lines = [
-      "FITTRACK — SYSTEM REPORT", "========================",
+      "FITTRACK — SYSTEM REPORT", 
+      `Generated: ${dateStr}`,
+      "========================",
       `Total Members:    ${totalMembers.toLocaleString()}`,
       `Active:           ${activeCount.toLocaleString()}`,
       `Expired:          ${expiredCount.toLocaleString()}`,
-      `Monthly Revenue:  ${monthlyRevenue}`, "",
-      "RECENT REGISTRATIONS", "--------------------",
-      ...members.map((m) => `${m.name} | ${m.plan} | ${m.status} | ${m.date}`),
+      `Total Revenue:    Rs. ${monthlyRevenue.toLocaleString()}`, "",
+      "RECENT REGISTRATIONS", 
+      "--------------------",
+      ...filtered.slice(0, 20).map((m) => {
+        const name = `${m.user?.first_name || ''} ${m.user?.last_name || ''}`;
+        const plan = m.membership_plan?.name || 'No Plan';
+        const status = m.status || 'Unknown';
+        const date = m.join_date ? new Date(m.join_date).toLocaleDateString() : 'N/A';
+        return `${name} | ${plan} | ${status} | ${date}`;
+      }),
     ];
     const blob = new Blob([lines.join("\n")], { type: "text/plain" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "fittrack-report.txt";
+    a.download = `fittrack-report-${new Date().toISOString().slice(0,10)}.txt`;
     a.click();
     showToast("✓ Report downloaded!");
   };
@@ -619,8 +700,8 @@ const AdminDashboard = () => {
                 </div>
                 <span className="ft-badge ft-badge--green">↑ +18.4%</span>
               </div>
-              <div className="ft-stat-card__value">{monthlyRevenue}</div>
-              <div className="ft-stat-card__label">Monthly Revenue</div>
+              <div className="ft-stat-card__value">Rs. {monthlyRevenue.toLocaleString()}</div>
+              <div className="ft-stat-card__label">Total Revenue</div>
             </div>
           </div>
 
@@ -718,50 +799,62 @@ const AdminDashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {filtered.length === 0 ? (
+                {loading ? (
+                  <tr>
+                    <td colSpan="5" className="ft-table__empty">Loading members...</td>
+                  </tr>
+                ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan="5" className="ft-table__empty">No members found.</td>
                   </tr>
                 ) : (
-                  filtered.map((m, i) => (
-                    <tr key={i}>
-                      <td>
-                        <div className="ft-member-cell">
-                          <div className="ft-member-cell__avatar">{getInitials(m.name)}</div>
-                          <div>
-                            <div className="ft-member-cell__name">{m.name}</div>
-                            <div className="ft-member-cell__email">{m.email}</div>
+                  filtered.map((m, i) => {
+                    const memberName = `${m.user?.first_name || ''} ${m.user?.last_name || ''}`.trim();
+                    const memberEmail = m.user?.email || 'N/A';
+                    const memberPlan = m.membership_plan?.name || 'No Plan';
+                    const memberStatus = (m.status || 'unknown').charAt(0).toUpperCase() + (m.status || 'unknown').slice(1);
+                    const joinDate = m.join_date ? new Date(m.join_date).toLocaleDateString() : 'N/A';
+
+                    return (
+                      <tr key={m.id}>
+                        <td>
+                          <div className="ft-member-cell">
+                            <div className="ft-member-cell__avatar">{getInitials(memberName)}</div>
+                            <div>
+                              <div className="ft-member-cell__name">{memberName}</div>
+                              <div className="ft-member-cell__email">{memberEmail}</div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td>
-                        <div className="ft-plan-cell">
-                          <IconClock /> {m.plan}
-                        </div>
-                      </td>
-                      <td>
-                        <span className={`ft-status ${m.status === "Active" ? "ft-status--active" : "ft-status--expired"}`}>
-                          <span className="ft-status__dot" />
-                          {m.status}
-                        </span>
-                      </td>
-                      <td className="ft-table__date">{m.date}</td>
-                      <td>
-                        <div className="ft-actions">
-                          <button
-                            className="ft-action-btn"
-                            title="Edit"
-                            onClick={() => handleEdit(members.indexOf(m))}
-                          >✎</button>
-                          <button
-                            className="ft-action-btn ft-action-btn--delete"
-                            title="Delete"
-                            onClick={() => handleDelete(members.indexOf(m))}
-                          >✕</button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td>
+                          <div className="ft-plan-cell">
+                            <IconClock /> {memberPlan}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`ft-status ${m.status === "active" ? "ft-status--active" : "ft-status--expired"}`}>
+                            <span className="ft-status__dot" />
+                            {memberStatus}
+                          </span>
+                        </td>
+                        <td className="ft-table__date">{joinDate}</td>
+                        <td>
+                          <div className="ft-actions">
+                            <button
+                              className="ft-action-btn"
+                              title="Edit"
+                              onClick={() => showToast("Member edit coming soon!")}
+                            >✎</button>
+                            <button
+                              className="ft-action-btn ft-action-btn--delete"
+                              title="Delete"
+                              onClick={() => showToast("Member delete coming soon!")}
+                            >✕</button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

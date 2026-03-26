@@ -253,9 +253,34 @@ const ACCOUNT_DEFAULTS = {
 function AccountSection({ toast }) {
   const fileRef = useRef(null);
   const [avatar,  setAvatar]  = useState(null);
-  const [form,    setForm]    = useState({ ...ACCOUNT_DEFAULTS });
-  const [saved,   setSaved]   = useState({ ...ACCOUNT_DEFAULTS }); // last committed snapshot
+  
+  // Get logged-in admin user from localStorage
+  const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
+  const getInitials = (name) => {
+    return name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  };
+
+  // Use real user data instead of hardcoded defaults
+  const REAL_ADMIN_DEFAULTS = {
+    fullName: `${loggedInUser.first_name || ''} ${loggedInUser.last_name || ''}`.trim() || "Admin",
+    email: loggedInUser.email || "admin@fittrack.com",
+    phone: loggedInUser.phone || "+977 9800000001",
+    gender: loggedInUser.gender || "male",
+    dob: loggedInUser.dob || "1990-01-01",
+    address: loggedInUser.address || "Kathmandu, Nepal",
+    role: loggedInUser.role === "admin" ? "Super Admin" : "Admin",
+    department: "Management",
+  };
+
+  const [form,    setForm]    = useState({ ...REAL_ADMIN_DEFAULTS });
+  const [saved,   setSaved]   = useState({ ...REAL_ADMIN_DEFAULTS });
   const [errors,  setErrors]  = useState({});
+
+  // Update form when user data changes
+  useEffect(() => {
+    setForm({ ...REAL_ADMIN_DEFAULTS });
+    setSaved({ ...REAL_ADMIN_DEFAULTS });
+  }, [loggedInUser?.email]);
 
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
 
@@ -319,7 +344,7 @@ function AccountSection({ toast }) {
         <div className="as-avatar-preview" onClick={() => fileRef.current.click()}>
           {avatar
             ? <img src={avatar} alt="avatar" className="as-avatar-img" />
-            : <span className="as-avatar-initials">AD</span>}
+            : <span className="as-avatar-initials">{getInitials(form.fullName || 'AD')}</span>}
           <div className="as-avatar-overlay"><Ic.Upload /></div>
         </div>
         <div className="as-avatar-info">
@@ -1048,6 +1073,14 @@ export default function AdminSettings() {
   const navigate = useNavigate();
   const location = useLocation();
 
+  // Get logged-in admin user from localStorage
+  const loggedInUser = JSON.parse(localStorage.getItem('user') || '{}');
+  const getInitials = (name) => {
+    return name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+  };
+  const adminFullName = `${loggedInUser.first_name || ''} ${loggedInUser.last_name || ''}`.trim() || "Admin";
+  const adminInitials = getInitials(adminFullName);
+
   const [activeTab,   setActiveTab]   = useState("account");
   const [toastMsg,    setToastMsg]    = useState("");
   const [toastType,   setToastType]   = useState("success");
@@ -1177,9 +1210,9 @@ export default function AdminSettings() {
           <div className="as-topbar__right">
             <div className="as-topbar__notif"><Ic.Bell /><span className="as-topbar__notif-dot" /></div>
             <div className="as-topbar__profile">
-              <div className="as-topbar__avatar">AD</div>
+              <div className="as-topbar__avatar">{adminInitials}</div>
               <div>
-                <div className="as-topbar__name">Admin Staff</div>
+                <div className="as-topbar__name">{adminFullName}</div>
                 <div className="as-topbar__role">FitTrack Admin</div>
               </div>
             </div>

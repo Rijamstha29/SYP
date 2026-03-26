@@ -3,7 +3,9 @@ import { useNavigate, useLocation } from "react-router-dom";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, ResponsiveContainer,
 } from "recharts";
-import { memberAPI, attendanceAPI, paymentAPI, trainerSessionAPI } from "../../../services/api";
+import { memberAPI, attendanceAPI, paymentAPI, trainerSessionAPI, loginActivityAPI } from "../../../services/api";
+import { formatCurrency } from "../../../utils/currencyFormatter";
+import NotificationBell from "../../NotificationBell";
 import "./MemberDashboard.css";
 
 // ─────────────────────────────────────────
@@ -158,9 +160,12 @@ export default function MemberDashboard() {
   const [goalProgress, setGoalProgress] = useState(0);
   const [member, setMember] = useState(null);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [loginActivities, setLoginActivities] = useState([]);
   const [paymentRecords, setPaymentRecords] = useState([]);
+  const [trainerSessions, setTrainerSessions] = useState([]);
   const [attendanceData, setAttendanceData] = useState([]);
   const [invoices, setInvoices] = useState([]);
+  const [upcomingSession, setUpcomingSession] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showRescheduleModal, setShowRescheduleModal] = useState(false);
@@ -198,22 +203,42 @@ export default function MemberDashboard() {
         }
         setMember(memberData);
 
-        // Load attendance
+        // Load attendance (only real attendance records for member) - but use login activities for counts
         const attendResp = await attendanceAPI.getByMember(memberData.id);
         const attendList = attendResp.data?.results || [];
         setAttendanceRecords(attendList);
+
+        // Load login activity (all login events) - this is what counts for attendance
+        const loginResp = await loginActivityAPI.getByMember(memberData.id);
+        const allLoginActivities = loginResp.data?.results || [];
+        setLoginActivities(allLoginActivities);
+
+        // Use login activities for attendance counts (only counted_attendance=true)
+        const attendanceCount = allLoginActivities.filter(login => login.counted_attendance).length;
 
         // Load payments
         const payResp = await paymentAPI.getByMember(memberData.id);
         const payList = payResp.data?.results || [];
         setPaymentRecords(payList);
 
-        // Chart data by weekday
+        // Load trainer sessions
+        const sessionResp = await trainerSessionAPI.getByMember(memberData.id);
+        const sessionList = sessionResp.data?.results || [];
+        setTrainerSessions(sessionList);
+
+        // Determine next upcoming session (first noncancelled future date)
+        const now = new Date();
+        const upcoming = sessionList
+          .filter((s) => s.status === 'scheduled' && new Date(s.session_date) >= now)
+          .sort((a, b) => new Date(a.session_date) - new Date(b.session_date))[0];
+        setUpcomingSession(upcoming || null);
+
+        // Chart data by weekday from login activities (only counted attendance)
         const weekly = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => ({ day: d, sessions: 0 }));
-        attendList.forEach((item) => {
-          const checkIn = item.check_in_time ? new Date(item.check_in_time) : null;
-          if (checkIn) {
-            const dayName = weekly[checkIn.getDay()].day;
+        allLoginActivities.filter(login => login.counted_attendance).forEach((login) => {
+          const loginTime = login.login_time ? new Date(login.login_time) : null;
+          if (loginTime) {
+            const dayName = weekly[loginTime.getDay()].day;
             const entry = weekly.find((w) => w.day === dayName);
             if (entry) entry.sessions += 1;
           }
@@ -222,18 +247,18 @@ export default function MemberDashboard() {
 
         // Payment history cards
         setInvoices(payList.slice(0, 5).map((p) => ({
-          id: p.id,
+          id: p.transaction_id || `PAY-${p.id}`,
           date: new Date(p.payment_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }),
-          amount: `$${Number(p.amount).toFixed(2)}`,
-          status: "Paid",
+          amount: formatCurrency(p.amount),
+          status: p.status?.charAt(0).toUpperCase() + (p.status?.slice(1) || 'Paid'),
         })));
 
         if (memberData.membership_plan && memberData.membership_plan.duration_days) {
-          const totalSessions = attendList.length;
+          const totalSessions = attendanceCount;
           const progress = Math.min(100, Math.round((totalSessions / memberData.membership_plan.duration_days) * 100));
           setGoalProgress(progress);
         } else {
-          setGoalProgress(60);
+          setGoalProgress(0);
         }
       } catch (err) {
         setError(err.message || "Unable to load dashboard data.");
@@ -245,8 +270,8 @@ export default function MemberDashboard() {
     loadMemberDashboard();
   }, [navigate]);
 
-  const statusText = member?.status?.toUpperCase() || "UNKNOWN";
-  const planName = member?.membership_plan?.name || "No plan";
+  const statusText = member?.membership_display_status || "No Plan";
+  const planName = member?.membership_plan?.name || (member?.payment_status === 'pending' ? "Payment Pending" : "No plan selected");
   const expiryDate = member?.renewal_date ? new Date(member.renewal_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }) : "N/A";
 
   const handleRescheduleClick = () => {
@@ -287,8 +312,8 @@ export default function MemberDashboard() {
       setRescheduling(false);
     }
   };
-  const daysRemaining = member?.renewal_date ? Math.max(0, Math.ceil((new Date(member.renewal_date) - new Date()) / (1000 * 60 * 60 * 24))) : "--";
-  const totalAttendance = attendanceRecords.length;
+  const daysRemaining = member?.days_remaining !== undefined ? member.days_remaining : (member?.renewal_date ? Math.max(0, Math.ceil((new Date(member.renewal_date) - new Date()) / (1000 * 60 * 60 * 24))) : "--");
+  const totalAttendance = loginActivities.filter(login => login.counted_attendance).length;
 
   if (loading) {
     return <div className="md-root" style={{ padding: "2rem" }}><p>Loading dashboard data...</p></div>;
@@ -346,18 +371,7 @@ export default function MemberDashboard() {
         <header className="md-topbar">
           <div className="md-topbar__title">Dashboard</div>
           <div className="md-topbar__right">
-            <div className="md-topbar__friends">
-              <div className="md-friends-avatars">
-                {["AT", "MK", "JR"].map((i, idx) => (
-                  <div key={idx} className="md-friends-avatar" style={{ zIndex: 3 - idx }}>{i}</div>
-                ))}
-              </div>
-              <span>12 friends are training now</span>
-            </div>
-            <button className="md-notif">
-              <IconBell />
-              <span className="md-notif__dot" />
-            </button>
+            <NotificationBell memberId={member?.id} />
             <div className="md-profile">
               <div className="md-profile__avatar">{profileInitials}</div>
               <span className="md-profile__name">{profileName}</span>
@@ -468,26 +482,34 @@ export default function MemberDashboard() {
               </div>
               <div className="md-session-card__sub">With your personal trainer</div>
 
-              <div className="md-trainer-block">
-                <div className="md-trainer-avatar">MA</div>
-                <div>
-                  <div className="md-trainer-name">Marcus Aurelius</div>
-                  <div className="md-trainer-spec">Functional Strength Training</div>
+              {upcomingSession ? (
+                <>
+                  <div className="md-trainer-block">
+                    <div className="md-trainer-avatar">{upcomingSession.trainer_name?.slice(0, 2).toUpperCase() || "TR"}</div>
+                    <div>
+                      <div className="md-trainer-name">{upcomingSession.trainer_name || "Trainer"}</div>
+                      <div className="md-trainer-spec">{upcomingSession.trainer?.specialty || "Personal training"}</div>
+                    </div>
+                  </div>
+                  <div className="md-session-details">
+                    <div className="md-session-detail">
+                      <span className="md-session-detail__icon md-session-detail__icon--cal"><IconCalendar /></span>
+                      <span className="md-session-detail__key">{new Date(upcomingSession.session_date).toLocaleDateString("en-US", { weekday: "short" })}</span>
+                      <span className="md-session-detail__val">{new Date(upcomingSession.session_date).toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" })}</span>
+                    </div>
+                    <div className="md-session-detail">
+                      <span className="md-session-detail__icon md-session-detail__icon--clk"><IconClock /></span>
+                      <span className="md-session-detail__key">Time</span>
+                      <span className="md-session-detail__val">{upcomingSession.session_start_time} – {upcomingSession.session_end_time}</span>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <div className="md-empty-session">
+                  <p>No upcoming trainer sessions yet.</p>
+                  <p>Book your first session from the Book Trainer page.</p>
                 </div>
-              </div>
-
-              <div className="md-session-details">
-                <div className="md-session-detail">
-                  <span className="md-session-detail__icon md-session-detail__icon--cal"><IconCalendar /></span>
-                  <span className="md-session-detail__key">Tomorrow</span>
-                  <span className="md-session-detail__val">FEB 14, 2024</span>
-                </div>
-                <div className="md-session-detail">
-                  <span className="md-session-detail__icon md-session-detail__icon--clk"><IconClock /></span>
-                  <span className="md-session-detail__key">Time</span>
-                  <span className="md-session-detail__val">08:30 AM – 09:30 AM</span>
-                </div>
-              </div>
+              )}
 
               <button className="md-reschedule-btn" onClick={handleRescheduleClick}>RESCHEDULE SESSION</button>
             </div>

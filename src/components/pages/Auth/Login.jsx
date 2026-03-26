@@ -66,11 +66,19 @@ export default function GymLogin({ onClose, onSwitchToRegister, closeBtn }) {
     setAlert({ type: "", message: "" });
 
     try {
-      const res = await authAPI.login(formData.email, formData.password);
+      const res = await authAPI.login(formData.email, formData.password, formData.role);
       const data = res.data;
-      
+
       if (res.status !== 200) {
         throw new Error(data.detail || data.message || "Login failed");
+      }
+
+      const serverRole = (data.user.role || "").toLowerCase();
+      const selectedRole = (formData.role || "member").toLowerCase();
+      if (serverRole !== selectedRole) {
+        setAlert({ type: "error", message: `Role mismatch: your account is ${data.user.role}, but you selected ${formData.role}.` });
+        setLoading(false);
+        return;
       }
 
       localStorage.setItem("token", data.access);
@@ -80,7 +88,7 @@ export default function GymLogin({ onClose, onSwitchToRegister, closeBtn }) {
       setAlert({ type: "success", message: `✓ Welcome back! Redirecting to your dashboard...` });
 
       setTimeout(() => {
-        const destination = data.user.role === "admin" ? "/admin/dashboard" : "/member/dashboard";
+        const destination = serverRole === "admin" ? "/admin/dashboard" : "/member/dashboard";
         if (onClose) onClose();
         navigate(destination);
       }, 1000);

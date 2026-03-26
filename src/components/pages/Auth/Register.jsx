@@ -1,12 +1,12 @@
 // src/components/Register.jsx
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   FaDumbbell, FaUser, FaEnvelope, FaPhone, FaLock,
   FaEye, FaEyeSlash, FaMapMarkerAlt, FaVenusMars,
   FaCalendarAlt, FaCreditCard, FaCheck, FaBolt, FaShieldAlt,
 } from "react-icons/fa";
-import { authAPI } from "../../../services/api";
+import { authAPI, membershipPlanAPI } from "../../../services/api";
 import "./Register.css";
 
 // onClose        → closes the modal
@@ -23,6 +23,22 @@ export default function RegisterPage({ onClose, onSwitchToLogin, closeBtn }) {
   const [showConfirm,  setShowConfirm]  = useState(false);
   const [loading,      setLoading]      = useState(false);
   const [alert,        setAlert]        = useState({ type: "", message: "" });
+  const [plans,        setPlans]        = useState([]);
+
+  useEffect(() => {
+    const fetchPlans = async () => {
+      try {
+        const response = await membershipPlanAPI.getAll();
+        // Handle paginated response
+        const plansData = response.data.results || response.data;
+        setPlans(Array.isArray(plansData) ? plansData : []);
+      } catch (error) {
+        console.error("Failed to fetch membership plans:", error);
+        setPlans([]);
+      }
+    };
+    fetchPlans();
+  }, []);
 
   const validate = (field, value) => {
     switch (field) {
@@ -98,14 +114,22 @@ export default function RegisterPage({ onClose, onSwitchToLogin, closeBtn }) {
       const firstName = nameParts[0] || "";
       const lastName = nameParts.slice(1).join(" ") || "";
 
-      await authAPI.register(formData.email, sanitizedUsername, formData.password, "member", firstName, lastName, formData.phone, formData.dob, formData.gender, formData.address);
-      
-      setAlert({ type: "success", message: "✓ Account created successfully! You can now login." });
+      await authAPI.register(formData.email, sanitizedUsername, formData.password, "member", firstName, lastName, formData.phone, formData.dob, formData.gender, formData.address, formData.plan ? parseInt(formData.plan) : null);
+
+      // Auto-login after successful registration
+      const loginResponse = await authAPI.login(formData.email, formData.password, "Member");
+      const loginData = loginResponse.data;
+
+      localStorage.setItem("token", loginData.access);
+      localStorage.setItem("refreshToken", loginData.refresh);
+      localStorage.setItem("user", JSON.stringify(loginData.user));
+
+      setAlert({ type: "success", message: "✓ Account created and logged in! Redirecting to dashboard..." });
 
       setTimeout(() => {
         if (onClose) onClose();
-        navigate("/login");
-      }, 1500);
+        navigate("/member/dashboard");
+      }, 1000);
 
     } catch (err) {
       console.error("Register API error:", err);
@@ -274,9 +298,11 @@ export default function RegisterPage({ onClose, onSwitchToLogin, closeBtn }) {
                   <FaCreditCard className="input-icon" />
                   <select name="plan" className={inputClass("plan")} value={formData.plan} onChange={handleChange} onBlur={handleBlur}>
                     <option value="">Select Membership Plan</option>
-                    <option value="Monthly">Monthly — $49/mo</option>
-                    <option value="Quarterly">Quarterly — $99/3mo</option>
-                    <option value="Yearly">Yearly — $199/yr</option>
+                    {plans.map(plan => (
+                      <option key={plan.id} value={plan.id}>
+                        {plan.name} — Rs. {plan.price}/{plan.duration_days} days
+                      </option>
+                    ))}
                   </select>
                 </div>
                 {errors.plan && <span className="field-error-msg">{errors.plan}</span>}

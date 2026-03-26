@@ -68,7 +68,7 @@
 ## What You Need to Check
 
 ### ⚠️ **Backend Requirements**
-1. **Backend must be running on:** `http://localhost:5000/api`
+1. **Backend must be running on:** `http://localhost:8000/api`
    - Check if backend server is started
    - Run: `python manage.py runserver` (Django) OR `flask run` (Flask)
 

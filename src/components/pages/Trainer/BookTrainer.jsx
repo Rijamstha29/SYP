@@ -1,5 +1,8 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { memberAPI, trainerAPI, trainerSessionAPI } from "../../../services/api";
+import { formatCurrency } from "../../../utils/currencyFormatter";
+import NotificationBell from "../../NotificationBell";
 import "./BookTrainer.css";
 
 // ─────────────────────────────────────────
@@ -14,179 +17,13 @@ const navItems = [
   { label: "Profile",            route: "/member/profile",    icon: "user"     },
 ];
 
-// ─────────────────────────────────────────
-// TRAINERS DATA
-// ─────────────────────────────────────────
-const TRAINERS = [
-  {
-    id: 1,
-    name: "Tony Stark (Iron Man)",
-    specialty: "HIIT & Power",
-    tag: "Power",
-    years: 12,
-    rating: 4.9,
-    reviews: 394,
-    rate: 60,
-    quote: "Engineering elite workouts with explosive circuits and armor-level strength.",
-    available: true,
-    initials: "IM",
-    color: "#e86414",
-    bg: "https://images.unsplash.com/photo-1541863627-950409b57f13?w=400&q=80",
-  },
-  {
-    id: 2,
-    name: "Steve Rogers (Captain America)",
-    specialty: "Strength & Endurance",
-    tag: "Endurance",
-    years: 15,
-    rating: 4.9,
-    reviews: 420,
-    rate: 55,
-    quote: "Veteran program for disciplined strength, conditioning, and leadership.",
-    available: true,
-    initials: "CA",
-    color: "#0ea5e9",
-    bg: "https://images.unsplash.com/photo-1556694470-d0917516acf5?w=400&q=80",
-  },
-  {
-    id: 3,
-    name: "Thor Odinson",
-    specialty: "Functional Strength",
-    tag: "Strength",
-    years: 8,
-    rating: 4.8,
-    reviews: 356,
-    rate: 58,
-    quote: "Asgardian-level power training with hammer-strength mechanics.",
-    available: true,
-    initials: "TO",
-    color: "#60a5fa",
-    bg: "https://images.unsplash.com/photo-1497032205916-ac775f0649ae?w=400&q=80",
-  },
-  {
-    id: 4,
-    name: "Natasha Romanoff (Black Widow)",
-    specialty: "Agility & Mobility",
-    tag: "Agility",
-    years: 10,
-    rating: 4.9,
-    reviews: 400,
-    rate: 62,
-    quote: "Stealthy, precise body control training with flexibility and combat agility.",
-    available: true,
-    initials: "BW",
-    color: "#f472b6",
-    bg: "https://images.unsplash.com/photo-1517849845537-4d257902454a?w=400&q=80",
-  },
-  {
-    id: 5,
-    name: "Bruce Banner (Hulk)",
-    specialty: "Bodybuilding",
-    tag: "Hypertrophy",
-    years: 14,
-    rating: 4.8,
-    reviews: 380,
-    rate: 65,
-    quote: "Scientifically driven mass-building for huge gains and controlled power.",
-    available: true,
-    initials: "HB",
-    color: "#4ade80",
-    bg: "https://images.unsplash.com/photo-1526403225068-57dac47c6c5b?w=400&q=80",
-  },
-  {
-    id: 3,
-    name: "David Chen",
-    specialty: "Mobility & Recovery",
-    tag: "Mobility",
-    years: 8,
-    rating: 5.0,
-    reviews: 210,
-    rate: 50,
-    quote: "Sports therapist helping athletes recover faster and move better.",
-    available: true,
-    initials: "DC",
-    color: "#60a5fa",
-    bg: "https://images.unsplash.com/photo-1571019613454-1cb2f99b2d8b?w=400&q=80",
-  },
-  {
-    id: 4,
-    name: "Sarah Jenkins",
-    specialty: "Bodybuilding",
-    tag: "Bodybuilding",
-    years: 3,
-    rating: 4.7,
-    reviews: 65,
-    rate: 42,
-    quote: "Specialist in muscle hypertrophy and contest prep for serious lifters.",
-    available: false,
-    initials: "SJ",
-    color: "#f472b6",
-    bg: "https://images.unsplash.com/photo-1548690312-e3b507d8c110?w=400&q=80",
-  },
-  {
-    id: 5,
-    name: 'Robert "Iron" Mike',
-    specialty: "Boxing & Self-Defense",
-    tag: "Boxing",
-    years: 12,
-    rating: 4.9,
-    reviews: 158,
-    rate: 55,
-    quote: "Former amateur boxer teaching discipline, footwork and knockout power.",
-    available: true,
-    initials: "RM",
-    color: "#f87171",
-    bg: "https://images.unsplash.com/photo-1517838277536-f5f99be501cd?w=400&q=80",
-  },
-  {
-    id: 6,
-    name: "Lisa Vane",
-    specialty: "Nutrition & Lifestyle",
-    tag: "Nutrition",
-    years: 5,
-    rating: 4.8,
-    reviews: 112,
-    rate: 38,
-    quote: "Certified nutritionist and wellness coach for sustainable fat loss.",
-    available: true,
-    initials: "LV",
-    color: "#34d399",
-    bg: "https://images.unsplash.com/photo-1540497077202-7c8a3999166f?w=400&q=80",
-  },
-  {
-    id: 7,
-    name: "Chris Taylor",
-    specialty: "Calisthenics",
-    tag: "Calisthenics",
-    years: 4,
-    rating: 4.6,
-    reviews: 42,
-    rate: 40,
-    quote: "Street workout champion mastering bodyweight strength and skills.",
-    available: true,
-    initials: "CT",
-    color: "#fbbf24",
-    bg: "https://images.unsplash.com/photo-1583454110551-21f2fa2afe61?w=400&q=80",
-  },
-  {
-    id: 8,
-    name: "Maya Patel",
-    specialty: "Pre/Post Natal Fitness",
-    tag: "Natal",
-    years: 9,
-    rating: 5.0,
-    reviews: 198,
-    rate: 48,
-    quote: "Helping mothers stay strong, safe and confident at every stage.",
-    available: false,
-    initials: "MP",
-    color: "#fb923c",
-    bg: "https://images.unsplash.com/photo-1571731956672-f2b94d7dd0cb?w=400&q=80",
-  },
-];
+// Dynamic color generation for trainers
+const TRAINER_COLORS = ["#e86414", "#3ba4fd", "#e8098e", "#1bc55f", "#f59e0b", "#8b5cf6", "#ec4899"];
+const getTrainerColor = (id) => TRAINER_COLORS[(id % TRAINER_COLORS.length)];
 
-const SPECIALTY_TAGS = ["All Trainers", "Strength", "Yoga", "Mobility", "Bodybuilding", "Boxing", "Nutrition", "Calisthenics", "Natal"];
-const TIME_SLOTS     = ["08:00 AM", "09:30 AM", "11:00 AM", "02:00 PM", "04:30 PM", "06:00 PM"];
+const TIME_SLOTS = ["08:00 AM", "09:30 AM", "11:00 AM", "02:00 PM", "04:30 PM", "06:00 PM"];
+const PLAN_FILTERS = ["All Plans", "Monthly", "Yearly"];
+const SPECIALTY_TAGS = ["All Trainers", "Strength Training", "Cardio", "Yoga", "Personal Training", "Weight Loss"];
 
 // ─────────────────────────────────────────
 // ICONS
@@ -317,18 +154,24 @@ function StarRating({ rating }) {
 function BookingModal({ trainer, onClose, onConfirm }) {
   const [date, setDate]       = useState("");
   const [timeSlot, setTime]   = useState("");
-  const [confirmed, setConfirmed] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError]     = useState("");
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!date) { setError("Please select a date."); return; }
     if (!timeSlot) { setError("Please select a time slot."); return; }
     setError("");
-    setConfirmed(true);
-    setTimeout(() => {
-      onConfirm({ trainer, date, timeSlot });
+    setLoading(true);
+
+    try {
+      await onConfirm({ trainer, date, timeSlot });
+      setLoading(false);
       onClose();
-    }, 2200);
+    } catch (err) {
+      setLoading(false);
+      const apiMessage = err?.response?.data?.detail || err?.response?.data || err?.message || "Failed to book session. Please try again.";
+      setError(apiMessage);
+    }
   };
 
   // Min date = today
@@ -338,13 +181,12 @@ function BookingModal({ trainer, onClose, onConfirm }) {
     <div className="bt-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="bt-modal">
 
-        {confirmed ? (
-          <div className="bt-modal__success">
-            <IconCheck />
-            <div className="bt-modal__success-title">Booking Confirmed!</div>
-            <div className="bt-modal__success-sub">
-              Your session with <strong>{trainer.name}</strong><br/>
-              on {new Date(date + "T00:00:00").toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" })} at {timeSlot} is booked.
+        {loading ? (
+          <div className="bt-modal__loading">
+            <div className="bt-modal__spinner"></div>
+            <div className="bt-modal__loading-title">Booking Session...</div>
+            <div className="bt-modal__loading-sub">
+              Please wait while we confirm your booking with {trainer.name}.
             </div>
           </div>
         ) : (
@@ -464,13 +306,14 @@ function TrainerCard({ trainer, onBook }) {
           {trainer.specialty.toUpperCase()}
         </div>
 
-        <div className="bt-card__rating">
-          <StarRating rating={trainer.rating} />
-          <span className="bt-card__rating-val">{trainer.rating}</span>
-          <span className="bt-card__rating-count">({trainer.reviews})</span>
+        <div className="bt-card__rating" style={{ marginTop: "8px" }}>
+          <span className="bt-card__rate" style={{ color: trainer.color, fontWeight: 600, fontSize: "14px" }}>
+            {formatCurrency(trainer.rate)}/hour
+          </span>
+          <span className="bt-card__exp" style={{ marginLeft: "12px", fontSize: "13px", color: "#999" }}>
+            {trainer.years} years exp.
+          </span>
         </div>
-
-        <p className="bt-card__quote">"{trainer.quote}"</p>
 
         <button
           className="bt-card__btn"
@@ -478,7 +321,7 @@ function TrainerCard({ trainer, onBook }) {
           disabled={!trainer.available}
           style={trainer.available ? { background: trainer.color, boxShadow: `0 4px 18px ${trainer.color}55` } : {}}
         >
-          {trainer.available ? "Book Session" : "Unavailable"}
+          {trainer.available ? `Book Session — ${formatCurrency(trainer.rate) }/hr` : "Unavailable"}
         </button>
       </div>
     </div>
@@ -494,21 +337,115 @@ export default function BookTrainer() {
 
   const [search, setSearch]       = useState("");
   const [activeTag, setActiveTag] = useState("All Trainers");
+  const [planFilter, setPlanFilter] = useState("All Plans");
   const [booking, setBooking]     = useState(null);     // trainer being booked
   const [toast, setToast]         = useState(null);
+  const [trainers, setTrainers]   = useState([]);
+  const [sessions, setSessions]   = useState([]);
+  const [member, setMember]       = useState(null);
+  const [loading, setLoading]     = useState(true);
+  const [error, setError]         = useState("");
 
   const isActive = (r) => location.pathname === r;
 
-  const filtered = useMemo(() => {
-    return TRAINERS.filter((t) => {
-      const matchTag    = activeTag === "All Trainers" || t.tag === activeTag;
-      const matchSearch = t.name.toLowerCase().includes(search.toLowerCase()) ||
-                          t.specialty.toLowerCase().includes(search.toLowerCase());
-      return matchTag && matchSearch;
-    });
-  }, [search, activeTag]);
+  const normalizeTrainer = (t) => {
+    const fullName = t.full_name || `${t.first_name || ""} ${t.last_name || ""}`.trim() || "Trainer";
+    const specialty = t.specialty || "General Fitness";
+    const color = getTrainerColor(t.id);
+    const initials = fullName.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
-  const handleConfirm = ({ trainer, date, timeSlot }) => {
+    return {
+      id: t.id,
+      name: fullName,
+      specialty,
+      rate: Number(t.rate ?? 50),
+      years: t.experience_years ?? 5,
+      available: t.is_available ?? true,
+      bio: t.bio ?? "Professional trainer available for members.",
+      color,
+      initials,
+      bg: t.image_url ?? "", // Only use real image URLs
+    };
+  };
+
+  useEffect(() => {
+    const loadData = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const memberResp = await memberAPI.getMe();
+        setMember(memberResp.data);
+
+        const trainersResp = await trainerAPI.getAll();
+        const apiTrainers = (trainersResp.data?.results || []).map(normalizeTrainer);
+        if (apiTrainers.length > 0) {
+          setTrainers(apiTrainers);
+        } else {
+          setTrainers([]);
+          setError("No trainers available. Please add trainers to the backend or run populate_data.py.");
+        }
+
+        if (memberResp.data?.id) {
+          const sessionsResp = await trainerSessionAPI.getByMember(memberResp.data.id);
+          setSessions(sessionsResp.data?.results || []);
+
+          const planName = memberResp.data?.membership_plan?.name || "";
+          if (planName.toLowerCase().includes("year")) setPlanFilter("Yearly");
+          else if (planName.toLowerCase().includes("month")) setPlanFilter("Monthly");
+        }
+      } catch (err) {
+        console.error(err);
+        setError("Unable to load trainer details.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadData();
+  }, []);
+
+  const filtered = useMemo(() => {
+    return trainers.filter((t) => {
+      const matchTag    = activeTag === "All Trainers" || t.specialty?.includes(activeTag) || t.tags?.includes(activeTag);
+      const matchSearch = t.name?.toLowerCase().includes(search.toLowerCase()) ||
+                          t.specialty?.toLowerCase().includes(search.toLowerCase());
+      const matchPlan   = planFilter === "All Plans" || t.availablePlans?.includes(planFilter.toLowerCase());
+      return matchTag && matchSearch && matchPlan;
+    });
+  }, [trainers, search, activeTag, planFilter]);
+
+  const handleConfirm = async ({ trainer, date, timeSlot }) => {
+    if (!member) {
+      throw new Error("Unable to identify member. Please log in again.");
+    }
+
+    // Convert 12-hour time to 24-hour format
+    const convertTo24Hour = (time12h) => {
+      const [time, modifier] = time12h.split(' ');
+      let [hours, minutes] = time.split(':').map(Number);
+      if (modifier === 'PM' && hours !== 12) {
+        hours += 12;
+      } else if (modifier === 'AM' && hours === 12) {
+        hours = 0;
+      }
+      return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+    };
+
+    const startTime24 = convertTo24Hour(timeSlot);
+    const [hours, minutes] = startTime24.split(':').map(Number);
+    const endHours = hours + 1;
+    const endTime24 = `${endHours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+
+    await trainerSessionAPI.create({
+      member: member.id,
+      trainer: trainer.id,
+      session_date: date,
+      session_start_time: startTime24,
+      session_end_time: endTime24,
+      status: 'scheduled',
+    });
+
+    const sessionsResp = await trainerSessionAPI.getByMember(member.id);
+    setSessions(sessionsResp.data?.results || []);
     setToast(`✓ Session booked with ${trainer.name} on ${new Date(date + "T00:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric"})} at ${timeSlot}`);
     setTimeout(() => setToast(null), 4000);
   };
@@ -556,13 +493,10 @@ export default function BookTrainer() {
         <header className="bt-topbar">
           <div className="bt-topbar__title">Book Trainer</div>
           <div className="bt-topbar__right">
-            <button className="bt-notif">
-              <IconBell />
-              <span className="bt-notif__dot" />
-            </button>
+            <NotificationBell memberId={member?.id} />
             <div className="bt-profile">
-              <div className="bt-profile__avatar">AT</div>
-              <span className="bt-profile__name">Alex Thompson</span>
+              <div className="bt-profile__avatar">{member?.user?.first_name?.[0] || 'M'}{member?.user?.last_name?.[0] || ''}</div>
+              <span className="bt-profile__name">{member ? `${member.user.first_name || ''} ${member.user.last_name || ''}`.trim() : 'Member'}</span>
               <div className="bt-profile__globe">🌐</div>
             </div>
           </div>
@@ -576,6 +510,13 @@ export default function BookTrainer() {
             <div>
               <h1 className="bt-page-title">Personal Trainers</h1>
               <p className="bt-page-sub">Find the perfect expert to reach your fitness goals faster.</p>
+              {sessions.length > 0 ? (
+                <div className="bt-upcoming-session">
+                  <strong>Next Session:</strong> {new Date(sessions[0].session_date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} at {sessions[0].session_start_time} with {sessions[0].trainer_name || "Your Trainer"}
+                </div>
+              ) : (
+                <div className="bt-upcoming-session bt-upcoming-session--empty">No trainer sessions booked yet.</div>
+              )}
             </div>
             <div className="bt-header-controls">
               <div className="bt-search">
@@ -586,6 +527,16 @@ export default function BookTrainer() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
+              </div>
+              <div className="bt-plan-filter">
+                <label>
+                  Membership:
+                  <select value={planFilter} onChange={(e) => setPlanFilter(e.target.value)}>
+                    {PLAN_FILTERS.map((option) => (
+                      <option key={option} value={option}>{option}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
               <button className="bt-filter-btn">
                 <IconFilter /> Filters

@@ -1,5 +1,8 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
+import { memberAPI, paymentAPI } from "../../../services/api";
+import { formatCurrency } from "../../../utils/currencyFormatter";
+import NotificationBell from "../../NotificationBell";
 import "./MyMembership.css";
 
 const navItems = [
@@ -157,11 +160,35 @@ const benefits = [
 export default function MyMembership() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [member, setMember] = useState(null);
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [toast, setToast] = useState({ msg: "", show: false });
 
   const isActive    = (r) => location.pathname === r;
 
-  const authUser = localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null;
+  useEffect(() => {
+    const loadMember = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await memberAPI.getMe();
+        setMember(res.data);
+        const payResp = await paymentAPI.getByMember(res.data.id);
+        setPayments(payResp.data?.results || []);
+      } catch (err) {
+        console.error(err);
+        setError("Unable to load membership details.");
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadMember();
+  }, []);
+
+  const authUser = member ? { first_name: member.user_first_name || member.user?.first_name, last_name: member.user_last_name || member.user?.last_name, username: member.user?.username } :
+    (localStorage.getItem("user") ? JSON.parse(localStorage.getItem("user")) : null);
   const profileName = authUser?.first_name ? `${authUser.first_name} ${authUser.last_name || ""}`.trim() : authUser?.username || "Member";
   const profileInitials = profileName
     .split(" ")
@@ -176,8 +203,35 @@ export default function MyMembership() {
     setTimeout(() => setToast({ msg: "", show: false }), 2600);
   };
 
-  const daysRemaining = 84;
-  const progressPct   = Math.round(((365 - daysRemaining) / 365) * 100);
+  const handleRenew = async () => {
+    if (!member || !member.id) return;
+    try {
+      const nextDate = member.renewal_date ? new Date(member.renewal_date) : new Date();
+      nextDate.setMonth(nextDate.getMonth() + 1);
+      await memberAPI.update(member.id, { renewal_date: nextDate.toISOString().split('T')[0], auto_renew: true });
+      setMember((prev) => ({ ...prev, renewal_date: nextDate.toISOString().split('T')[0], auto_renew: true }));
+      showToast("✓ Membership renewed successfully.");
+    } catch (err) {
+      console.error(err);
+      showToast("Failed to renew membership.");
+    }
+  };
+
+  const handleUpgrade = () => {
+    showToast("Upgrade action is available in your member portal soon.");
+  };
+
+  if (loading) {
+    return <div className="mym-root" style={{ padding: '2rem' }}><p>Loading membership data...</p></div>;
+  }
+
+  if (error) {
+    return <div className="mym-root" style={{ padding: '2rem', color: 'red' }}><p>{error}</p></div>;
+  }
+
+  const renewalDate = member?.renewal_date ? new Date(member.renewal_date) : null;
+  const daysRemaining = renewalDate ? Math.max(0, Math.ceil((renewalDate - new Date()) / (1000 * 60 * 60 * 24))) : null;
+  const progressPct = (member?.membership_plan && member.session_count) ? Math.min(100, Math.round((member.session_count / member.membership_plan.duration_days) * 100)) : 0;
 
   return (
     <div className="mym-root">
@@ -218,10 +272,7 @@ export default function MyMembership() {
         <header className="mym-topbar">
           <div className="mym-topbar__title">My Membership</div>
           <div className="mym-topbar__right">
-            <button className="mym-notif">
-              <IconBell />
-              <span className="mym-notif__dot" />
-            </button>
+            <NotificationBell memberId={member?.id} />
             <div className="mym-profile">
               <div className="mym-profile__avatar">{profileInitials}</div>
               <span className="mym-profile__name">{profileName}</span>
@@ -246,9 +297,9 @@ export default function MyMembership() {
               <div className="mym-plan-card">
                 <div className="mym-plan-card__top">
                   <div>
-                    <div className="mym-tier-pill">Premium Tier</div>
-                    <div className="mym-plan-name">Elite Performance</div>
-                    <div className="mym-plan-tagline">Unlimited access to all facilities and classes</div>
+                    <div className="mym-tier-pill">{member?.membership_plan ? "Premium Tier" : "No Plan"}</div>
+                    <div className="mym-plan-name">{member?.membership_plan?.name || (member?.payment_status === 'pending' ? "Pending Plan Activation" : "No Plan Selected")}</div>
+                    <div className="mym-plan-tagline">{member?.membership_plan?.description || (member?.payment_status === 'pending' ? "Complete payment to activate your membership" : "Select a membership plan to get started")}</div>
                   </div>
                   <div className="mym-days-box">
                     <div className="mym-days-box__num">{daysRemaining}</div>
@@ -259,11 +310,11 @@ export default function MyMembership() {
                 <div className="mym-dates-row">
                   <span className="mym-date-item">
                     <span className="mym-date-item__ico mym-date-item__ico--gray"><IconCalendar /></span>
-                    Started: Jan 12, 2024
+                    Started: {member?.join_date ? new Date(member.join_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "N/A"}
                   </span>
                   <span className="mym-date-item mym-date-item--right">
                     <span className="mym-date-item__ico mym-date-item__ico--brand"><IconClock /></span>
-                    Expires: Jan 12, 2025
+                    Expires: {member?.renewal_date ? new Date(member.renewal_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "N/A"}
                   </span>
                 </div>
 
@@ -275,27 +326,27 @@ export default function MyMembership() {
                 <div className="mym-stats-row">
                   <div className="mym-stat-item">
                     <div className="mym-stat-item__lbl">STATUS</div>
-                    <div className="mym-stat-item__val">Active</div>
+                    <div className="mym-stat-item__val">{member?.membership_display_status || "Inactive"}</div>
                   </div>
                   <div className="mym-stat-sep" />
                   <div className="mym-stat-item">
                     <div className="mym-stat-item__lbl">MEMBER SINCE</div>
-                    <div className="mym-stat-item__val">2021</div>
+                    <div className="mym-stat-item__val">{member?.join_date ? new Date(member.join_date).getFullYear() : "–"}</div>
                   </div>
                   <div className="mym-stat-sep" />
                   <div className="mym-stat-item">
                     <div className="mym-stat-item__lbl">AUTO-RENEW</div>
-                    <div className="mym-stat-item__val">Enabled</div>
+                    <div className="mym-stat-item__val">{member?.auto_renew ? "Enabled" : "Disabled"}</div>
                   </div>
                 </div>
 
                 <div className="mym-plan-hr" />
 
                 <div className="mym-ctas">
-                  <button className="mym-btn-renew" onClick={() => showToast("✓ Renewal initiated!")}>
+                  <button className="mym-btn-renew" onClick={handleRenew}>
                     <IconRefresh /> Renew Membership
                   </button>
-                  <button className="mym-btn-upgrade" onClick={() => showToast("Upgrade options coming soon.")}>
+                  <button className="mym-btn-upgrade" onClick={handleUpgrade}>
                     <IconUpgrade /> Upgrade Plan
                   </button>
                 </div>
@@ -334,11 +385,15 @@ export default function MyMembership() {
                 <div className="mym-payment-card__amounts">
                   <div>
                     <div className="mym-payment-card__lbl">AMOUNT DUE</div>
-                    <div className="mym-payment-card__amount">$129.00</div>
+                    <div className="mym-payment-card__amount">
+                  {payments?.[0]?.amount ? formatCurrency(payments[0].amount) : formatCurrency(0)}
+                </div>
                   </div>
                   <div className="mym-payment-card__date-block">
                     <div className="mym-payment-card__lbl">DATE</div>
-                    <div className="mym-payment-card__date">Feb 12, 2025</div>
+                    <div className="mym-payment-card__date">
+                      {payments?.[0]?.payment_date ? new Date(payments[0].payment_date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "N/A"}
+                    </div>
                   </div>
                 </div>
                 <div className="mym-visa-row">

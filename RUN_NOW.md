@@ -6,14 +6,14 @@
 ```bash
 cd backend
 source venv/Scripts/activate
-python manage.py runserver 5000
+python manage.py runserver 8000
 ```
 
 Or just double-click: `start_backend.bat`
 
 Expected output:
 ```
-Starting development server at http://localhost:5000/
+Starting development server at http://localhost:8000/
 ```
 
 ---
@@ -36,7 +36,7 @@ URL: http://localhost:3000
 
 ## ✅ Verify Everything Works
 
-1. **Backend Admin Panel**: Open `http://localhost:5000/admin/`
+1. **Backend Admin Panel**: Open `http://localhost:8000/admin/`
    - Username: `admin@fittrack.com`
    - Password: `admin123`
    - Should see Django admin dashboard
@@ -99,7 +99,7 @@ URL: http://localhost:3000
 
 ### **Login** (to get token)
 ```
-POST http://localhost:5000/api/auth/login/
+POST http://localhost:8000/api/auth/login/
 Content-Type: application/json
 
 {
@@ -121,7 +121,7 @@ Response:
 
 ### **Get All Members**
 ```
-GET http://localhost:5000/api/members/
+GET http://localhost:8000/api/members/
 Authorization: Bearer {access_token}
 Content-Type: application/json
 
@@ -138,7 +138,7 @@ Response: [
 
 ### **Get Shift Recommendations**
 ```
-GET http://localhost:5000/api/shift-recommendations/best-shifts/
+GET http://localhost:8000/api/shift-recommendations/best-shifts/
 Authorization: Bearer {access_token}
 
 Response: [
@@ -178,13 +178,13 @@ Error: Address already in use
 → Ignore, it's just a warning. System still works!
 
 ### **CORS error in browser console**
-→ Make sure backend is running on :5000
-→ Check .env.local has: REACT_APP_API_URL=http://localhost:5000/api
+→ Make sure backend is running on :8000
+→ Check .env.local has: REACT_APP_API_URL=http://localhost:8000/api
 
 ### **Port already in use**
 ```bash
 # Windows - Find and kill process
-netstat -ano | findstr :5000
+netstat -ano | findstr :8000
 taskkill /PID <PID> /F
 
 # Or just use different port:
@@ -204,7 +204,7 @@ Frontend (React)
 
         ↕ (API calls)
 
-Backend (Django) on :5000
+Backend (Django) on :8000
 ├── Auth endpoints (login/signup)
 ├── Member CRUD endpoints
 ├── Shift CRUD endpoints
@@ -237,7 +237,7 @@ All features are **working and tested**! 🎉
 
 ## 📝 Next Steps
 
-1. ✅ Run backend: `python manage.py runserver 5000`
+1. ✅ Run backend: `python manage.py runserver 8000`
 2. ✅ Run frontend: `npm start`
 3. ✅ Test login: admin@fittrack.com / admin123
 4. ✅ Try features in browser
